@@ -5,13 +5,13 @@ import { db, auth, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { formatNaira } from '../../lib/money';
 import { pupilTotals } from '../../lib/ledger';
-import type { Charge, ConfirmedPayment, ParentPupilLink, Pupil, PaymentSubmission } from '../../types';
+import type { Charge, ChildPaymentRecord, ParentPupilLink, Pupil, PaymentSubmission } from '../../types';
 
 export default function ParentFees() {
   const [links, setLinks] = useState<ParentPupilLink[] | null>(null);
   const [pupils, setPupils] = useState<Pupil[] | null>(null);
   const [charges, setCharges] = useState<Charge[] | null>(null);
-  const [payments, setPayments] = useState<ConfirmedPayment[] | null>(null);
+  const [payments, setPayments] = useState<ChildPaymentRecord[] | null>(null);
   const [pending, setPending] = useState<PaymentSubmission[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +21,7 @@ export default function ParentFees() {
     const fail = (e: Error) => setError(e.message);
     const unsubs: Unsubscribe[] = [
       onSnapshot(query(collection(db, 'parentLinks'), where('parentUid', '==', uid)), (s) => setLinks(s.docs.map((d) => ({ id: d.id, ...d.data() }) as ParentPupilLink)), fail),
-      ...linkedListeners(uid, { setPupils, setCharges, setPayments, fail }),
+      ...linkedListeners(uid, { setPupils, setCharges, setChildPayments: setPayments, fail }),
                   onSnapshot(query(collection(db, 'paymentSubmissions'), where('parentUid', '==', uid)), (s) => setPending(s.docs.map((d) => ({ id: d.id, ...d.data() }) as PaymentSubmission).filter((x) => x.status === 'pending')), fail),
     ];
     return () => unsubs.forEach((u) => u());
@@ -50,6 +50,15 @@ export default function ParentFees() {
               <h2 className="text-lg font-bold">{p.firstName} {p.lastName} <span className="text-sm font-normal text-inkMuted">· {p.admissionNumber}</span></h2>
               <p className="font-semibold">Outstanding: {formatNaira(t.outstanding)}</p>
             </div>
+            {p.paystackAccount && (
+              <div className="bankcard mb-3">
+                <p className="lab">Pay {p.firstName}’s fees into</p>
+                <p className="mt-1 text-lg font-bold">{p.paystackAccount.bankName}</p>
+                <p className="acc break-all">{p.paystackAccount.accountNumber}</p>
+                <p className="font-bold">{p.paystackAccount.accountName}</p>
+                <p className="mt-2 text-sm">This account is only for {p.firstName}. Any amount you send is added to {p.firstName}’s fees within minutes, and the receipt appears under Receipts. You don’t need to send proof.</p>
+              </div>
+            )}
             <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4 text-sm">
               <Box label="Total fees" value={formatNaira(t.totalCharges)} />
               <Box label="Discounts" value={formatNaira(t.discounts)} />

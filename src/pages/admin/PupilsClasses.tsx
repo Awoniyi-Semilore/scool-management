@@ -8,6 +8,8 @@ import { OUTSTANDING_FEE } from '../../lib/feeNames';
 import { parseNairaToKobo } from '../../lib/money';
 import { planPupilImport, type ImportPlan } from '../../lib/csvImport';
 import type { LinkRequest, ParentPupilLink, Pupil, SchoolClass, Term } from '../../types';
+import { createStudentAccount } from '../../services/paystack';
+import { SCHOOL } from '../../lib/schoolInfo';
 
 export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) {
   const [pupils, setPupils] = useState<Pupil[] | null>(null);
@@ -16,6 +18,8 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [terms, setTerms] = useState<Term[]>([]);
+  const [accountPhone, setAccountPhone] = useState<string>(SCHOOL.phones[0]);
+  const [creatingFor, setCreatingFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -48,6 +52,10 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
         <ImportPanel classes={classes ?? []} existing={new Set((pupils ?? []).map((p) => p.admissionNumber).filter(Boolean))} onMessage={setMessage} />
       </div>}
 
+      {mode === 'pupils' && pupils && pupils.length > 0 && (
+        <StudentAccountsPanel pupils={pupils} phone={accountPhone} setPhone={setAccountPhone} onMessage={setMessage} />
+      )}
+
       {mode === 'pupils' && (
       <section className="mt-8">
         <h2 className="mb-3 text-lg font-semibold">Pupils</h2>
@@ -56,7 +64,7 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
         ) : (
           <div className="table-wrap">
             <table className="table w-full">
-              <thead><tr><th>Name</th><th>Admission no.</th><th>Class</th><th>Parent access</th></tr></thead>
+              <thead><tr><th>Name</th><th>Admission no.</th><th>Class</th><th>Account number</th><th>Parent access</th></tr></thead>
               <tbody>
                 {[...pupils].sort((a, b) => a.lastName.localeCompare(b.lastName)).map((p) => {
                   const pl = (links ?? []).filter((l) => l.pupilId === p.id && l.status === 'approved');
@@ -65,6 +73,20 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
                       <td>{p.lastName} {p.firstName}</td>
                       <td>{p.admissionNumber}</td>
                       <td>{className(p.classId)}</td>
+                      <td>
+                        {p.paystackAccount ? (
+                          <span className="whitespace-nowrap"><span className="font-mono">{p.paystackAccount.accountNumber}</span> <span className="text-xs text-inkMuted">{p.paystackAccount.bankName}</span></span>
+                        ) : (
+                          <button className="btn-secondary px-3 py-1" disabled={creatingFor === p.id} onClick={async () => {
+                            setCreatingFor(p.id);
+                            try {
+                              const a = await createStudentAccount({ pupilId: p.id, phone: accountPhone });
+                              setMessage({ kind: 'success', text: `${p.firstName} ${p.lastName} now has account ${a.accountNumber} at ${a.bankName}.` });
+                            } catch (e) { setMessage({ kind: 'error', text: (e as Error).message }); }
+                            finally { setCreatingFor(null); }
+                          }}>{creatingFor === p.id ? 'Creating…' : 'Create'}</button>
+                        )}
+                      </td>
                       <td>
                         {pl.length === 0 ? <span className="text-inkMuted">None</span> : pl.map((l) => (
                           <span key={l.id} className="mr-2 inline-flex items-center gap-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">
@@ -393,6 +415,57 @@ function ImportPanel({ classes, existing, onMessage }: {
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * Paystack account numbers. Each student gets their own number; money paid into it is
+ * recorded against that student's oldest fees and receipted with no one confirming it.
+ */
+function StudentAccountsPanel({ pupils, phone, setPhone, onMessage }: {
+  pupils: Pupil[];
+  phone: string;
+  setPhone: (v: string) => void;
+  onMessage: (m: { kind: 'success' | 'error'; text: string }) => void;
+}) {
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const without = pupils.filter((p) => !p.paystackAccount);
+
+  async function createAll() {
+    if (!window.confirm(`Create account numbers for ${without.length} student${without.length === 1 ? '' : 's'}? Paystack allows 1,000 accounts unless the school asks for more.`)) return;
+    const failed: string[] = [];
+    setProgress({ done: 0, total: without.length });
+    for (const [i, p] of without.entries()) {
+      try { await createStudentAccount({ pupilId: p.id, phone }); }
+      catch (e) { failed.push(`${p.firstName} ${p.lastName}: ${(e as Error).message}`); }
+      setProgress({ done: i + 1, total: without.length });
+    }
+    setProgress(null);
+    onMessage(failed.length === 0
+      ? { kind: 'success', text: 'Every student now has an account number.' }
+      : { kind: 'error', text: `${failed.length} could not be created. ${failed.slice(0, 3).join(' ')}` });
+  }
+
+  return (
+    <section className="card mt-5">
+      <h2 className="text-lg font-semibold">Student account numbers</h2>
+      <p className="mt-1 text-sm text-inkMuted">
+        Each student can have their own bank account number from Paystack. When a parent pays into it, the payment is
+        recorded against that student’s fees and the receipt is issued straight away. {pupils.length - without.length} of {pupils.length} students have one.
+      </p>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="label" htmlFor="acct-phone">Phone number Paystack keeps for the students</label>
+          <input id="acct-phone" className="field" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </div>
+        {without.length > 0 && (
+          <button className="btn-primary" disabled={progress !== null} onClick={createAll}>
+            {progress ? `Creating ${progress.done} of ${progress.total}…` : `Create for all ${without.length} without one`}
+          </button>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-inkMuted">The school’s number is used unless you change it. Paystack needs a phone number for each account; it does not have to be the student’s own.</p>
     </section>
   );
 }

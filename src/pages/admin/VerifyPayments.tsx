@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, updateDoc, where, type Unsubscribe } from 'firebase/firestore';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty, StatusBadge } from '../../components/ui';
 import { formatNaira, sumKobo } from '../../lib/money';
 import { confirmPayment, rejectSubmission } from '../../services/data';
-import type { PaymentSubmission, Pupil } from '../../types';
+import type { PaymentSubmission, PaystackUnmatched, Pupil } from '../../types';
 
 export default function VerifyPayments() {
   const [subs, setSubs] = useState<PaymentSubmission[] | null>(null);
@@ -14,6 +14,7 @@ export default function VerifyPayments() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [unmatched, setUnmatched] = useState<PaystackUnmatched[]>([]);
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -21,6 +22,9 @@ export default function VerifyPayments() {
     const unsubs: Unsubscribe[] = [
       onSnapshot(query(collection(db, 'paymentSubmissions'), where('status', '==', 'pending')), (s) => setSubs(s.docs.map((d) => ({ id: d.id, ...d.data() }) as PaymentSubmission)), fail),
       onSnapshot(collection(db, 'pupils'), (s) => setPupils(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Pupil)), fail),
+      // Transfers into a Paystack account that no student owns. Rare; the list stays empty until Paystack is set up.
+      onSnapshot(query(collection(db, 'paystackUnmatched'), where('status', '==', 'open')),
+        (s) => setUnmatched(s.docs.map((d) => ({ id: d.id, ...d.data() }) as PaystackUnmatched)), () => setUnmatched([])),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -77,6 +81,27 @@ export default function VerifyPayments() {
     <>
       <PageHeader title="Review payments" subtitle="Compare each submitted transfer with the school’s bank records before confirming it." />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
+      {unmatched.length > 0 && (
+        <section className="card mb-6">
+          <h2 className="text-lg font-semibold">Transfers Paystack could not match to a student</h2>
+          <p className="mt-1 text-sm text-inkMuted">The money is in the school’s Paystack balance, but no fee was marked paid. Find out who it was for, record it as a payment for that student, then mark it handled.</p>
+          <ul className="mt-3 space-y-2">
+            {unmatched.sort((a, b) => b.createdAt - a.createdAt).map((u) => (
+              <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3">
+                <span>
+                  <b>{formatNaira(u.amount)}</b> from {u.senderName || 'an unknown sender'}{u.senderBank ? ` (${u.senderBank})` : ''}
+                  <span className="block text-xs text-inkMuted">Into account {u.receiverAccount ?? 'not given'} · Reference {u.reference} · {u.reason}</span>
+                </span>
+                <button className="btn-secondary px-3 py-1" onClick={async () => {
+                  if (!window.confirm('Mark this transfer as handled? Do this only after you have recorded it for the right student.')) return;
+                  try { await updateDoc(doc(db, 'paystackUnmatched', u.id), { status: 'resolved' }); }
+                  catch (e) { setMessage({ kind: 'error', text: (e as Error).message }); }
+                }}>Mark handled</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {subs === null ? <Loading /> : subs.length === 0 ? (
         <Empty title="No payments to review" hint="Parent-submitted transfers will appear here." />
       ) : (

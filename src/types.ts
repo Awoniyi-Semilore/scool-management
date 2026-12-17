@@ -116,6 +116,32 @@ export interface Pupil {
   lastName: string;
   classId: string;
   createdAt: number;
+  /** The student's own Paystack account. Money paid into it is recorded and receipted automatically. */
+  paystackAccount?: PaystackAccount | null;
+}
+
+export interface PaystackAccount {
+  accountNumber: string;
+  accountName: string;
+  bankName: string;
+  bankSlug?: string | null;
+  customerCode?: string;
+  createdAt: number;
+}
+
+/** A transfer into a Paystack account that could not be matched to a student. Head teacher only. */
+export interface PaystackUnmatched {
+  id: string;
+  reference: string;
+  amount: Kobo;
+  currency: string;
+  paidAt: string | null;
+  senderName: string | null;
+  senderBank: string | null;
+  receiverAccount: string | null;
+  reason: string;
+  status: 'open' | 'resolved';
+  createdAt: number;
 }
 
 export interface ParentPupilLink {
@@ -303,6 +329,15 @@ export interface Receipt {
   issuedAt: number;
   voided: boolean;
   replacesReceiptId: string | null;
+  /** Receipts for transfers into a student's Paystack account carry everything needed to print them. */
+  source?: 'paystack';
+  pupilId?: string;
+  payerName?: string;
+  pupilName?: string;
+  admissionNumber?: string;
+  paymentDate?: string;
+  lines?: { label: string; amountKobo: Kobo }[];
+  outstandingAfterKobo?: Kobo;
 }
 
 export interface AuditEvent {

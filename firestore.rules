@@ -223,7 +223,10 @@ service cloud.firestore {
     // Admins manage all pupils. A parent may read only pupils they are linked to.
     match /pupils/{pupilId} {
       allow read: if isAdmin() || linkedToPupil(pupilId);
-      allow create, update: if isAdmin();
+      // The Paystack account is set only by Cloud Functions, so nobody can point a student at another account.
+      allow create: if isAdmin() && !request.resource.data.keys().hasAny(['paystackAccount']);
+      allow update: if isAdmin()
+        && request.resource.data.get('paystackAccount', null) == resource.data.get('paystackAccount', null);
       allow delete: if false;
     }
 
@@ -377,9 +380,31 @@ service cloud.firestore {
 
     // ---------- receipts (issued only with confirmed payments; append-only) ----------
     match /receipts/{receiptId} {
-      allow read: if isAdmin() || (signedIn() && resource.data.get('payerUid', '') == request.auth.uid);
+      // A receipt for money paid into a child's own account names that child, so every linked guardian can read it.
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.get('payerUid', '') == request.auth.uid)
+        || (signedIn() && resource.data.get('pupilId', null) != null && linkedToPupil(resource.data.pupilId));
       allow create: if isAdmin();
       allow update, delete: if false;
+    }
+
+    // ---------- Paystack student accounts (written only by Cloud Functions) ----------
+    // Account number and customer lookups. Cloud Functions use the Admin SDK, which skips these rules.
+    match /paystackAccounts/{accountNumber} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /paystackCustomers/{customerCode} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    // Transfers no student owns. The head teacher may only mark one handled.
+    match /paystackUnmatched/{id} {
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'resolved';
+      allow create, delete: if false;
     }
 
     // ---------- audit log (append-only, admin read) ----------

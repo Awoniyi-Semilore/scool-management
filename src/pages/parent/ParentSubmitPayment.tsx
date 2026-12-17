@@ -4,6 +4,7 @@ import { db, firebaseConfigured } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { linkedListeners } from '../../services/parentListeners';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
+import { Link } from 'react-router-dom';
 import { formatNaira, parseNairaToKobo, sumKobo, type Kobo } from '../../lib/money';
 import { validateAllocations } from '../../lib/validation';
 import { availableForNewSubmission } from '../../lib/ledger';
@@ -164,6 +165,12 @@ export default function ParentSubmitPayment() {
         <li className="rounded-xl border border-line bg-surface p-3"><span className="mr-2 inline-grid h-7 w-7 place-items-center rounded-full bg-ocean-100 font-bold text-ocean-700">2</span><span className="font-semibold">Transfer the total</span></li>
         <li className="rounded-xl border border-line bg-surface p-3"><span className="mr-2 inline-grid h-7 w-7 place-items-center rounded-full bg-marigold-100 font-bold text-marigold-900">3</span><span className="font-semibold">Submit your details</span></li>
       </ol>
+      {(pupils ?? []).some((p) => p.paystackAccount) && (
+        <Notice kind="info">
+          Some of your children have their own account number. Paying into it is quicker: the school records it
+          straight away and you don’t need to fill in this form. Find the numbers on <Link className="underline" to="/parent/fees">Fees and balances</Link>.
+        </Notice>
+      )}
       {msg && <div aria-live="polite"><Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice></div>}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

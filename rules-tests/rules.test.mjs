@@ -520,3 +520,35 @@ test('a parent cannot record a correction', async () => {
   await assertFails(setDoc(doc(as(PARENT_A), 'payments', 'rev4'), { amount: -5000, allocations: [], kind: 'reversal', reversesPaymentId: 'p0', reversalReason: 'x', recordedBy: PARENT_A }));
 });
 
+
+// ---- Paystack student accounts ----
+test('the head teacher cannot set or change a student account number by hand', async () => {
+  await assertFails(updateDoc(doc(as(ADMIN), 'pupils', 'pupilA'), { paystackAccount: { accountNumber: '9999999999' } }));
+  await assertFails(setDoc(doc(as(ADMIN), 'pupils', 'newPupil'), { firstName: 'N', classId: 'c1', paystackAccount: { accountNumber: '1' } }));
+});
+test('the head teacher can still edit a student who has an account number', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    await updateDoc(doc(c.firestore(), 'pupils', 'pupilA'), { paystackAccount: { accountNumber: '1234567890', bankName: 'Wema Bank', accountName: 'TCS / A' } });
+  });
+  await assertSucceeds(updateDoc(doc(as(ADMIN), 'pupils', 'pupilA'), { classId: 'c2' }));
+});
+test('every linked guardian can read a receipt issued for their child', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'receipts', 'TCS-000009'), { id: 'TCS-000009', payerUid: null, pupilId: 'pupilA', pupilIds: ['pupilA'], amount: 100 });
+  });
+  await assertSucceeds(getDoc(doc(as(PARENT_A), 'receipts', 'TCS-000009')));
+  await assertFails(getDoc(doc(as(PARENT_B), 'receipts', 'TCS-000009')));
+});
+test('nobody in the app can write account lookups', async () => {
+  await assertFails(setDoc(doc(as(ADMIN), 'paystackAccounts', '1234567890'), { pupilId: 'pupilB' }));
+  await assertFails(setDoc(doc(as(ADMIN), 'paystackCustomers', 'CUS_1'), { pupilId: 'pupilB' }));
+  await assertFails(getDoc(doc(as(PARENT_A), 'paystackAccounts', '1234567890')));
+});
+test('the head teacher may only mark an unmatched transfer handled', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'paystackUnmatched', 'ref1'), { reference: 'ref1', amount: 100, status: 'open' });
+  });
+  await assertFails(getDoc(doc(as(PARENT_A), 'paystackUnmatched', 'ref1')));
+  await assertFails(updateDoc(doc(as(ADMIN), 'paystackUnmatched', 'ref1'), { amount: 5 }));
+  await assertSucceeds(updateDoc(doc(as(ADMIN), 'paystackUnmatched', 'ref1'), { status: 'resolved' }));
+});
