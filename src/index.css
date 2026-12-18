@@ -99,6 +99,7 @@ body {
 .t-warn { @apply bg-amber-100 text-amber-900; }
 .t-bad { @apply bg-rose-100 text-rose-900; }
 .t-info { @apply bg-ocean-50 text-ocean-700; }
+.t-muted { @apply bg-slate-100 text-slate-700; }
 .note-card { @apply rounded-2xl border-l-4 border-brand-600 bg-brand-50 p-4 text-sm text-ink; }
 .table-wrap { @apply overflow-x-auto rounded-xl border border-line bg-surface; }
 

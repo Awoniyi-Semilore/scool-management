@@ -1,15 +1,17 @@
 import { linkedListeners } from '../../services/parentListeners';
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
 import { db, auth, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { formatNaira } from '../../lib/money';
 import { downloadReceipt, receiptDataFor } from '../../utils/receiptData';
-import type { ConfirmedPayment, Pupil, Receipt } from '../../types';
+import type { ChildPaymentRecord, ConfirmedPayment, Pupil, Receipt } from '../../types';
 
 export default function ParentReceipts() {
   const [receipts, setReceipts] = useState<Receipt[] | null>(null);
   const [childReceipts, setChildReceipts] = useState<Record<string, Receipt[]>>({});
+  const [childPays, setChildPays] = useState<Record<string, ChildPaymentRecord[]>>({});
+  const [handReceipts, setHandReceipts] = useState<Record<string, Receipt>>({});
   const [payments, setPayments] = useState<ConfirmedPayment[] | null>(null);
   const [pupils, setPupils] = useState<Pupil[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,18 +39,51 @@ export default function ParentReceipts() {
       (s) => setChildReceipts((prev) => ({ ...prev, [pid]: s.docs.map((d) => ({ id: d.id, ...d.data() }) as Receipt) })),
       // Until the new security rules are published this read is refused; the parent's own receipts still show.
       () => setChildReceipts((prev) => ({ ...prev, [pid]: [] }))));
+    // Payments the school entered by hand: each child's copy names the receipt, which every linked guardian can open.
+    const payUnsubs = ids.map((pid) => onSnapshot(query(collection(db, 'childPayments'), where('pupilId', '==', pid)),
+      (s) => setChildPays((prev) => ({ ...prev, [pid]: s.docs.map((d) => ({ id: d.id, ...d.data() }) as ChildPaymentRecord) })),
+      () => setChildPays((prev) => ({ ...prev, [pid]: [] }))));
     setChildReceipts((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => ids.includes(k))));
-    return () => unsubs.forEach((u) => u());
+    setChildPays((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => ids.includes(k))));
+    return () => [...unsubs, ...payUnsubs].forEach((u) => u());
   }, [pupilKey]);
+
+  const known = new Set([...(receipts ?? []), ...Object.values(childReceipts).flat()].map((r) => r.id));
+  const missingKey = [...new Set(Object.values(childPays).flat()
+    .filter((c) => c.kind === 'payment' && c.receiptNumber && !known.has(c.receiptNumber))
+    .map((c) => c.receiptNumber as string))].sort().join(',');
+  useEffect(() => {
+    if (!firebaseConfigured || !missingKey) return;
+    let live = true;
+    // Until the new security rules are published these reads are refused, and only the parent's own receipts show.
+    Promise.all(missingKey.split(',').map((no) => getDoc(doc(db, 'receipts', no)).then((d) => (d.exists() ? ({ id: d.id, ...d.data() } as Receipt) : null)).catch(() => null)))
+      .then((found) => {
+        if (!live) return;
+        setHandReceipts((prev) => ({ ...prev, ...Object.fromEntries(found.filter((r): r is Receipt => r !== null).map((r) => [r.id, r])) }));
+      });
+    return () => { live = false; };
+  }, [missingKey]);
 
   if (!firebaseConfigured) return <Notice kind="error">The portal is not ready yet. Contact the school administrator for help.</Notice>;
   if (error) return <Notice kind="error">{error}</Notice>;
 
   const allReceipts = receipts === null ? null
-    : [...new Map([...receipts, ...Object.values(childReceipts).flat()].map((r) => [r.id, r])).values()];
+    : [...new Map([...receipts, ...Object.values(childReceipts).flat(), ...Object.values(handReceipts)].map((r) => [r.id, r])).values()];
+
+  /** For older receipts that do not carry their own lines: rebuild the payment from each child's copy of it. */
+  function paymentFromChildren(r: Receipt): ConfirmedPayment | undefined {
+    const parts = Object.values(childPays).flat().filter((c) => c.paymentId === r.paymentId);
+    if (parts.length === 0) return undefined;
+    return {
+      id: r.paymentId, submissionId: null, payerName: parts[0].payerName, amount: r.amount,
+      paymentDate: parts[0].paymentDate, bankReference: parts[0].bankReference,
+      allocations: parts.flatMap((c) => c.allocations), advanceKobo: parts.reduce((t, c) => t + (c.advanceKobo || 0), 0),
+      recordedBy: '', recordedAt: r.issuedAt, receiptNumber: r.id,
+    };
+  }
 
   async function download(r: Receipt) {
-    const data = receiptDataFor(r, { payment: payments?.find((p) => p.id === r.paymentId), pupils });
+    const data = receiptDataFor(r, { payment: payments?.find((p) => p.id === r.paymentId) ?? paymentFromChildren(r), pupils });
     if (!data) return setMessage({ kind: 'error', text: 'The payment record for this receipt could not be found.' });
     setBusy(r.id);
     setMessage(null);

@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { Loading, Notice, Empty, PageHeader } from '../../components/ui';
 import { createTeacherRequest } from '../../services/data';
 import { greetingNow } from '../../lib/greeting';
-import type { SchoolClass, Teacher, TeacherRequest } from '../../types';
+import { termChecklist } from '../../lib/sheetStatus';
+import type { ResultSheet, SchoolClass, Teacher, TeacherRequest, Term } from '../../types';
 
 type Msg = { kind: 'success' | 'error'; text: string } | null;
 
@@ -14,6 +16,8 @@ export default function TeacherHome() {
   const [teacher, setTeacher] = useState<Teacher | null | undefined>(undefined);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [requests, setRequests] = useState<TeacherRequest[] | null>(null);
+  const [terms, setTerms] = useState<Term[]>([]);
+  const [sheets, setSheets] = useState<ResultSheet[]>([]);
   const [form, setForm] = useState<'subject' | 'pupil' | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
@@ -27,8 +31,11 @@ export default function TeacherHome() {
       onSnapshot(query(collection(db, 'teachers'), where('email', '==', profile.email.toLowerCase())),
         (s) => setTeacher(s.docs.length ? (s.docs[0].data() as Teacher) : null), fail),
       onSnapshot(collection(db, 'classes'), (s) => setClasses(s.docs.map((d) => ({ id: d.id, ...d.data() }) as SchoolClass)), fail),
+      onSnapshot(query(collection(db, 'terms'), where('active', '==', true)), (s) => setTerms(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Term)), fail),
     ];
     if (firebaseUser) {
+      unsubs.push(onSnapshot(query(collection(db, 'resultSheets'), where('teacherUid', '==', firebaseUser.uid)),
+        (s) => setSheets(s.docs.map((d) => d.data() as ResultSheet)), fail));
       unsubs.push(onSnapshot(query(collection(db, 'teacherRequests'), where('requesterUid', '==', firebaseUser.uid)),
         (s) => setRequests(s.docs.map((d) => d.data() as TeacherRequest).sort((a, b) => b.createdAt - a.createdAt)), fail));
     }
@@ -36,6 +43,11 @@ export default function TeacherHome() {
   }, [profile?.email, firebaseUser]);
 
   const myClasses = teacher ? classes.filter((c) => teacher.classIds.includes(c.id)) : [];
+  const term = terms[0] ?? null;
+  const checklist = term && teacher ? termChecklist(myClasses, teacher.subjects, sheets, term.id) : [];
+  const count = (label: string) => checklist.filter((x) => x.label === label).length;
+  const returned = count('Returned to fix');
+  const unsent = count('Draft, not sent') + count('Correction not sent');
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -60,13 +72,26 @@ export default function TeacherHome() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={`${greetingNow()}, ${profile?.displayName?.split(' ')[0] ?? 'there'}`} subtitle="View your assigned classes and subjects, and track your requests." />
+      <PageHeader title={`${greetingNow()}, ${profile?.displayName?.split(' ')[0] ?? 'there'}`} subtitle="Where your results stand this term, your classes and subjects, and your requests." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
 
       {teacher === null ? (
         <Notice kind="info">Your teacher account is active, but no classes are assigned yet. Ask the Head Teacher to assign your classes and subjects to this account.</Notice>
       ) : (
         <>
+          {term && checklist.length > 0 && (
+            <section className="card space-y-3">
+              <h2 className="text-lg font-semibold">{term.name} results</h2>
+              <p className="text-sm">{count('Approved')} of {checklist.length} results sheets approved{count('Waiting for approval') ? `, ${count('Waiting for approval')} waiting for the Head Teacher` : ''}.</p>
+              {returned > 0 && <Notice kind="error">{returned === 1 ? '1 sheet was' : `${returned} sheets were`} returned by the Head Teacher. Open Enter results to see why and send it again.</Notice>}
+              {unsent > 0 && <p className="text-sm text-inkMuted">{unsent === 1 ? '1 sheet is saved but not sent' : `${unsent} sheets are saved but not sent`} for approval yet.</p>}
+              <div className="flex flex-wrap gap-2">
+                <Link className="btn-primary" to="/teacher/results">Enter results</Link>
+                <Link className="btn-secondary" to="/teacher/comments">Report card comments</Link>
+              </div>
+            </section>
+          )}
+
           <section className="card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">My classes and subjects</h2>

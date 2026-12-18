@@ -83,7 +83,7 @@ export default function TeacherComments() {
         await submitReportComments({ pupilId: p.id, sessionId, termId: term.id, classId, teacherName: teacher.fullName, behaviour: r.stars, attendance, teacherComment: r.comment });
         n++;
       }
-      setMsg({ kind: 'success', text: `${n} card(s) sent to the Head Teacher for review.` });
+      setMsg({ kind: 'success', text: n === 1 ? "1 card sent to the Head Teacher for review." : `${n} cards sent to the Head Teacher for review.` });
     } catch (e) {
       setMsg({ kind: 'error', text: (e as Error).message });
     } finally { setBusy(false); }

@@ -31,6 +31,15 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/parentLinks/$(request.auth.uid + '_' + pupilId)).data.status == 'approved';
     }
 
+    // A receipt can cover several children (brothers and sisters paid for together). Rules cannot loop,
+    // so the first four children on a receipt are checked; the school never pays for more at once.
+    function linkedToAnyOf(ids) {
+      return (ids.size() > 0 && linkedToPupil(ids[0]))
+        || (ids.size() > 1 && linkedToPupil(ids[1]))
+        || (ids.size() > 2 && linkedToPupil(ids[2]))
+        || (ids.size() > 3 && linkedToPupil(ids[3]));
+    }
+
     function validKobo(v) {
       return v is int && v > 0;
     }
@@ -383,7 +392,9 @@ service cloud.firestore {
       // A receipt for money paid into a child's own account names that child, so every linked guardian can read it.
       allow read: if isAdmin()
         || (signedIn() && resource.data.get('payerUid', '') == request.auth.uid)
-        || (signedIn() && resource.data.get('pupilId', null) != null && linkedToPupil(resource.data.pupilId));
+        || (signedIn() && resource.data.get('pupilId', null) != null && linkedToPupil(resource.data.pupilId))
+        // A payment the school entered by hand names its children in pupilIds; every linked guardian can open it.
+        || (signedIn() && linkedToAnyOf(resource.data.get('pupilIds', [])));
       allow create: if isAdmin();
       allow update, delete: if false;
     }

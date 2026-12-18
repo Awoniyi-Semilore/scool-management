@@ -539,6 +539,15 @@ test('every linked guardian can read a receipt issued for their child', async ()
   await assertSucceeds(getDoc(doc(as(PARENT_A), 'receipts', 'TCS-000009')));
   await assertFails(getDoc(doc(as(PARENT_B), 'receipts', 'TCS-000009')));
 });
+test('a guardian of any child on a hand-entered receipt can read it, nobody else can', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'receipts', 'TCS-000010'), { id: 'TCS-000010', payerUid: 'someoneElse', pupilIds: ['pupilB', 'pupilA'], amount: 100 });
+    await setDoc(doc(c.firestore(), 'receipts', 'TCS-000011'), { id: 'TCS-000011', payerUid: 'someoneElse', pupilIds: ['pupilB'], amount: 100 });
+  });
+  await assertSucceeds(getDoc(doc(as(PARENT_A), 'receipts', 'TCS-000010')));
+  await assertFails(getDoc(doc(as(PARENT_A), 'receipts', 'TCS-000011')));
+  await assertFails(getDoc(doc(as(PARENT_B), 'receipts', 'TCS-000010')));
+});
 test('nobody in the app can write account lookups', async () => {
   await assertFails(setDoc(doc(as(ADMIN), 'paystackAccounts', '1234567890'), { pupilId: 'pupilB' }));
   await assertFails(setDoc(doc(as(ADMIN), 'paystackCustomers', 'CUS_1'), { pupilId: 'pupilB' }));
