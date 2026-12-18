@@ -11,6 +11,16 @@ import type { LinkRequest, ParentPupilLink, Pupil, SchoolClass, Term } from '../
 import { createStudentAccount, finishPaystackSetup, type SetupResult } from '../../services/paystack';
 import { SCHOOL } from '../../lib/schoolInfo';
 
+/** Gives a new student their own account number straight away. Before Paystack is set up this fails quietly. */
+async function accountForNewStudent(pupilId: string): Promise<string> {
+  try {
+    const a = await createStudentAccount({ pupilId, phone: SCHOOL.phones[0] });
+    return ` Account number ${a.accountNumber} (${a.bankName}).`;
+  } catch {
+    return '';
+  }
+}
+
 export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) {
   const [pupils, setPupils] = useState<Pupil[] | null>(null);
   const [classes, setClasses] = useState<SchoolClass[] | null>(null);
@@ -213,9 +223,10 @@ function PupilForm({ classes, activeTerm, onMessage }: { classes: SchoolClass[];
           reason: outstandingNote.trim() || null,
         });
       }
+      const account = await accountForNewStudent(pupilId);
       setForm({ admissionNumber: '', firstName: '', lastName: '', classId: '' });
       setOutstandingText(''); setOutstandingNote('');
-      onMessage({ kind: 'success', text: outstanding > 0 ? 'Student added with outstanding fee.' : 'Student added.' });
+      onMessage({ kind: 'success', text: (outstanding > 0 ? 'Student added with outstanding fee.' : 'Student added.') + account });
     } catch (err) {
       onMessage({ kind: 'error', text: (err as Error).message });
     } finally {
@@ -272,7 +283,8 @@ export function RequestCard({ req, pupils, classes, className, onMessage }: {
       if (!newClassId) throw new Error('Choose the class for this new student.');
       const newId = await createPupil({ admissionNumber: req.admissionNumber, firstName: req.pupilFirstName, lastName: req.pupilLastName, classId: newClassId });
       await decideLinkRequest(req, 'approved', { pupilId: newId });
-      onMessage({ kind: 'success', text: 'New student created and linked.' });
+      const account = await accountForNewStudent(newId);
+      onMessage({ kind: 'success', text: 'New student created and linked.' + account });
     } catch (e) { onMessage({ kind: 'error', text: (e as Error).message }); }
     finally { setBusy(false); }
   }

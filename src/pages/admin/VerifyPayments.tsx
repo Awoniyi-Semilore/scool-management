@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { termLabel } from '../../lib/receiptLines';
 import { collection, doc, onSnapshot, query, updateDoc, where, type Unsubscribe } from 'firebase/firestore';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty, StatusBadge } from '../../components/ui';
 import { formatNaira, sumKobo } from '../../lib/money';
 import { confirmPayment, rejectSubmission } from '../../services/data';
-import type { PaymentSubmission, PaystackUnmatched, Pupil } from '../../types';
+import type { ConfirmedPayment, PaymentSubmission, PaystackUnmatched, Pupil } from '../../types';
 
 export default function VerifyPayments() {
   const [subs, setSubs] = useState<PaymentSubmission[] | null>(null);
@@ -15,6 +17,7 @@ export default function VerifyPayments() {
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [unmatched, setUnmatched] = useState<PaystackUnmatched[]>([]);
+  const [automatic, setAutomatic] = useState<(ConfirmedPayment & { pupilId?: string })[]>([]);
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -25,6 +28,9 @@ export default function VerifyPayments() {
       // Transfers into a Paystack account that no student owns. Rare; the list stays empty until Paystack is set up.
       onSnapshot(query(collection(db, 'paystackUnmatched'), where('status', '==', 'open')),
         (s) => setUnmatched(s.docs.map((d) => ({ id: d.id, ...d.data() }) as PaystackUnmatched)), () => setUnmatched([])),
+      // Transfers into students' own accounts are recorded and receipted without anyone; listed here so the school can see them.
+      onSnapshot(query(collection(db, 'payments'), where('recordedBy', '==', 'paystack')),
+        (s) => setAutomatic(s.docs.map((d) => ({ id: d.id, ...d.data() }) as ConfirmedPayment & { pupilId?: string }).sort((a, b) => b.recordedAt - a.recordedAt).slice(0, 10)), () => setAutomatic([])),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -84,7 +90,7 @@ export default function VerifyPayments() {
       {unmatched.length > 0 && (
         <section className="card mb-6">
           <h2 className="text-lg font-semibold">Transfers Paystack could not match to a student</h2>
-          <p className="mt-1 text-sm text-inkMuted">The money is in the school’s Paystack balance, but no fee was marked paid. Find out who it was for, record it as a payment for that student, then mark it handled.</p>
+          <p className="mt-1 text-sm text-inkMuted">The money is in the school’s Paystack balance, but no fee was marked paid. Find out who it was for, record it for that student in the <Link className="underline" to="/admin/register">fee register</Link>, then mark it handled here.</p>
           <ul className="mt-3 space-y-2">
             {unmatched.sort((a, b) => b.createdAt - a.createdAt).map((u) => (
               <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3">
@@ -103,7 +109,7 @@ export default function VerifyPayments() {
         </section>
       )}
       {subs === null ? <Loading /> : subs.length === 0 ? (
-        <Empty title="No payments to review" hint="Parent-submitted transfers will appear here." />
+        <Empty title="No payments to review" hint="Transfers that parents tell you about will appear here. Money paid into a student’s own account is confirmed without you." />
       ) : (
         <div className="space-y-4">
           {subs.map((s) => (
@@ -127,7 +133,7 @@ export default function VerifyPayments() {
                   <tbody>
                     {s.allocations.map((a, i) => (
                       <tr key={i}>
-                        <td>{nameOf(a.pupilId)}</td><td>{a.termId}</td><td className="capitalize">{a.category}</td>
+                        <td>{nameOf(a.pupilId)}</td><td>{termLabel(a.termId)}</td><td className="capitalize">{a.category}</td>
                         <td className="text-right">{formatNaira(a.amount)}</td>
                       </tr>
                     ))}
@@ -135,6 +141,12 @@ export default function VerifyPayments() {
                       <td colSpan={3} className="font-semibold">Total allocated</td>
                       <td className="text-right font-semibold">{formatNaira(sumKobo(s.allocations.map((a) => a.amount)))}</td>
                     </tr>
+                    {(s.advanceKobo ?? 0) > 0 && (
+                      <tr>
+                        <td colSpan={3}>Kept as credit for {s.advancePupilId ? nameOf(s.advancePupilId) : 'a later fee'}</td>
+                        <td className="text-right">{formatNaira(s.advanceKobo ?? 0)}</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -157,6 +169,19 @@ export default function VerifyPayments() {
             </div>
           ))}
         </div>
+      )}
+      {automatic.length > 0 && (
+        <section className="card mt-6">
+          <h2 className="text-lg font-semibold">Paid into students’ own accounts</h2>
+          <p className="mt-1 text-sm text-inkMuted">These were confirmed and receipted as soon as the money arrived. Nothing to do; the latest ten are shown.</p>
+          <ul className="mt-3 divide-y divide-line">
+            {automatic.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span><b>{formatNaira(p.amount)}</b> for {p.pupilId ? nameOf(p.pupilId) : 'a student'}<span className="block text-xs text-inkMuted">{p.paymentDate} · from {p.payerName} · receipt {p.receiptNumber}</span></span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );
