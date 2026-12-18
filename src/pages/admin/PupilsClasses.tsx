@@ -63,7 +63,7 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
       </div>}
 
       {mode === 'pupils' && pupils && pupils.length > 0 && (
-        <StudentAccountsPanel pupils={pupils} phone={accountPhone} setPhone={setAccountPhone} onMessage={setMessage} />
+        <StudentAccountsPanel pupils={pupils} className={className} phone={accountPhone} setPhone={setAccountPhone} onMessage={setMessage} />
       )}
 
       {mode === 'pupils' && (
@@ -435,8 +435,9 @@ function ImportPanel({ classes, existing, onMessage }: {
  * Paystack account numbers. Each student gets their own number; money paid into it is
  * recorded against that student's oldest fees and receipted with no one confirming it.
  */
-function StudentAccountsPanel({ pupils, phone, setPhone, onMessage }: {
+function StudentAccountsPanel({ pupils, className, phone, setPhone, onMessage }: {
   pupils: Pupil[];
+  className: (classId: string) => string;
   phone: string;
   setPhone: (v: string) => void;
   onMessage: (m: { kind: 'success' | 'error'; text: string }) => void;
@@ -451,6 +452,19 @@ function StudentAccountsPanel({ pupils, phone, setPhone, onMessage }: {
     try { setSetup(await finishPaystackSetup()); }
     catch (e) { onMessage({ kind: 'error', text: (e as Error).message }); }
     finally { setChecking(false); }
+  }
+
+  /** A list the school can print or send to parents: each student's own account number. */
+  function downloadList() {
+    const rows = pupils.filter((p) => p.paystackAccount)
+      .sort((a, b) => className(a.classId).localeCompare(className(b.classId)) || a.lastName.localeCompare(b.lastName))
+      .map((p) => [`${p.firstName} ${p.lastName}`, p.admissionNumber ?? '', className(p.classId), p.paystackAccount!.accountNumber, p.paystackAccount!.bankName, p.paystackAccount!.accountName]);
+    const csv = [['Student', 'Admission no.', 'Class', 'Account number', 'Bank', 'Account name'], ...rows]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'student-account-numbers.csv'; a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function createAll() {
@@ -483,6 +497,9 @@ function StudentAccountsPanel({ pupils, phone, setPhone, onMessage }: {
         <button className="btn-secondary" disabled={checking} onClick={checkSetup}>
           {checking ? 'Checking…' : 'Check setup'}
         </button>
+        {pupils.length > without.length && (
+          <button className="btn-secondary" onClick={downloadList}>Download the list</button>
+        )}
         {without.length > 0 && (
           <button className="btn-primary" disabled={progress !== null} onClick={createAll}>
             {progress ? `Creating ${progress.done} of ${progress.total}…` : `Create for all ${without.length} without one`}
@@ -497,7 +514,7 @@ function StudentAccountsPanel({ pupils, phone, setPhone, onMessage }: {
           <p className="mt-1 break-all text-inkMuted">Webhook URL for Paystack: {setup.webhookUrl}</p>
         </div>
       )}
-      <p className="mt-2 text-xs text-inkMuted">The school’s number is used unless you change it. Paystack needs a phone number for each account; it does not have to be the student’s own.</p>
+      <p className="mt-2 text-xs text-inkMuted">Download the list to print or send each family their child’s account number. The school’s number is used unless you change it. Paystack needs a phone number for each account; it does not have to be the student’s own.</p>
     </section>
   );
 }
