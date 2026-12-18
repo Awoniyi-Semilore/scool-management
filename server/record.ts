@@ -1,7 +1,7 @@
 /** Recording a verified Paystack transfer for one student. No Cloud Functions triggers live here. */
 import type { Firestore } from 'firebase-admin/firestore';
-import { allocatePayment, type ChargeLine } from './allocate';
-import { lagosDate, receiverAccountNumber, type PaystackTransaction } from './paystack';
+import { allocatePayment, type ChargeLine } from './allocate.js';
+import { lagosDate, receiverAccountNumber, type PaystackTransaction } from './paystack.js';
 
 interface PupilDoc {
   firstName: string;

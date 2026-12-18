@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { Paystack, PaystackError, lagosDate, normalisePhone, receiverAccountNumber, signatureIsValid, studentEmail } from './paystack';
+import { Paystack, PaystackError, lagosDate, normalisePhone, receiverAccountNumber, signatureIsValid, studentEmail } from './paystack.js';
 
 describe('signatureIsValid', () => {
   const body = JSON.stringify({ event: 'charge.success', data: { reference: 'abc' } });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { allocatePayment, outstandingByCharge, type ChargeLine } from './allocate';
+import { allocatePayment, outstandingByCharge, type ChargeLine } from './allocate.js';
 // The web app's own ledger, to check both sides agree on what is owed.
-import { computeChargeBalances } from '../../src/lib/ledger';
+import { computeChargeBalances } from '../src/lib/ledger';
 
 const base = { pupilId: 'p1', sessionId: '2026-2027', category: 'Tuition', description: '' };
 const fee = (id: string, termId: string, amount: number, createdAt = 1, paidKobo = 0): ChargeLine =>

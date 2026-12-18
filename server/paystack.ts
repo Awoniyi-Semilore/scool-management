@@ -110,6 +110,10 @@ export class Paystack {
     return this.call<DedicatedAccount>('POST', '/dedicated_account', { customer, preferred_bank: preferredBank });
   }
 
+  availableProviders() {
+    return this.call<{ provider_slug: string; bank_name?: string }[]>('GET', '/dedicated_account/available_providers');
+  }
+
   verifyTransaction(reference: string) {
     return this.call<PaystackTransaction>('GET', `/transaction/verify/${encodeURIComponent(reference)}`);
   }

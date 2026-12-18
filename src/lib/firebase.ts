@@ -2,7 +2,6 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import { getFunctions } from 'firebase/functions';
 
 /**
  * Firebase CLIENT configuration. These values are identifiers, not secrets.
@@ -25,5 +24,3 @@ const app = firebaseConfigured ? initializeApp(config) : null;
 export const auth = app ? getAuth(app) : (null as unknown as ReturnType<typeof getAuth>);
 export const db = app ? getFirestore(app) : (null as unknown as ReturnType<typeof getFirestore>);
 export const storage = app ? getStorage(app) : (null as unknown as ReturnType<typeof getStorage>);
-/** Cloud Functions live in europe-west1 (see functions/src/index.ts). */
-export const functions = app ? getFunctions(app, 'europe-west1') : (null as unknown as ReturnType<typeof getFunctions>);

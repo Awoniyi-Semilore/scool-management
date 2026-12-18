@@ -9,10 +9,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore \"node --test rules-tests/rules.test.mjs\"",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit && tsc -p tsconfig.server.json",
+    "test:server-emulator": "firebase emulators:exec --only firestore \"vitest run server/ --no-file-parallelism\"",
+    "embed-rules": "node scripts/embed-rules.mjs"
   },
   "dependencies": {
     "firebase": "^11.10.0",
+    "firebase-admin": "^13.10.0",
     "jspdf": "^2.5.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
@@ -21,6 +24,7 @@
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",
+    "@types/node": "^22.20.8",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

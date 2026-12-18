@@ -1,14 +1,14 @@
 /**
  * Runs recordPaystackPayment against the Firestore emulator.
- * npm run test:emulator  (from the functions folder)
+ * npm run test:server-emulator
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getFirestore } from 'firebase-admin/firestore';
 import { initializeApp } from 'firebase-admin/app';
-import { recordPaystackPayment } from './record';
+import { recordPaystackPayment } from './record.js';
 
 initializeApp();
-import type { PaystackTransaction } from './paystack';
+import type { PaystackTransaction } from './paystack.js';
 
 const run = process.env.FIRESTORE_EMULATOR_HOST ? describe : describe.skip;
 

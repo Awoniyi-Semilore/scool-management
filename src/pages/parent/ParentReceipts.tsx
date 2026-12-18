@@ -35,7 +35,8 @@ export default function ParentReceipts() {
     const ids = pupilKey.split(',');
     const unsubs = ids.map((pid) => onSnapshot(query(collection(db, 'receipts'), where('pupilId', '==', pid)),
       (s) => setChildReceipts((prev) => ({ ...prev, [pid]: s.docs.map((d) => ({ id: d.id, ...d.data() }) as Receipt) })),
-      (e) => setError(e.message)));
+      // Until the new security rules are published this read is refused; the parent's own receipts still show.
+      () => setChildReceipts((prev) => ({ ...prev, [pid]: [] }))));
     setChildReceipts((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => ids.includes(k))));
     return () => unsubs.forEach((u) => u());
   }, [pupilKey]);

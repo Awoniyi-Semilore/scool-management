@@ -43,24 +43,6 @@
     "ui": {
       "enabled": false
     },
-    "singleProjectMode": true,
-    "functions": {
-      "port": 5001
-    }
-  },
-  "functions": [
-    {
-      "source": "functions",
-      "codebase": "default",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "*.log",
-        "src/**/*.test.ts"
-      ],
-      "predeploy": [
-        "npm --prefix \"$RESOURCE_DIR\" run build"
-      ]
-    }
-  ]
+    "singleProjectMode": true
+  }
 }

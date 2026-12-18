@@ -1,18 +1,44 @@
-/** Student Paystack accounts. The secret key lives only in Cloud Functions, never in the app. */
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../lib/firebase';
+/**
+ * Student Paystack accounts. The Paystack secret key lives only in Vercel's settings and is
+ * used by the server code in /api, never by the app in the browser.
+ */
+import { auth } from '../lib/firebase';
 import type { PaystackAccount } from '../types';
 
-export async function createStudentAccount(input: { pupilId: string; phone: string; email?: string }): Promise<PaystackAccount> {
+async function callApi<T>(path: string, body: unknown): Promise<T> {
+  const user = auth?.currentUser;
+  if (!user) throw new Error('Sign in again to continue.');
+  const token = await user.getIdToken();
+  let res: Response;
   try {
-    const call = httpsCallable<typeof input, PaystackAccount>(functions, 'createStudentAccount');
-    const res = await call(input);
-    return res.data;
-  } catch (e) {
-    const err = e as { code?: string; message?: string };
-    if (err.code === 'functions/not-found') {
-      throw new Error('Student accounts are not switched on yet. Follow the Paystack setup steps first.');
-    }
-    throw new Error(err.message || 'The account could not be created. Please try again.');
+    res = await fetch(path, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+  } catch {
+    throw new Error('No connection. Check your internet and try again.');
   }
+  const data = await res.json().catch(() => null) as (T & { error?: string }) | null;
+  if (res.status === 404 && !data) {
+    throw new Error('Student accounts are not switched on for this website yet.');
+  }
+  if (!res.ok || !data) throw new Error(data?.error || 'Something went wrong. Please try again.');
+  return data;
+}
+
+export function createStudentAccount(input: { pupilId: string; phone: string; email?: string }): Promise<PaystackAccount> {
+  return callApi<PaystackAccount>('/api/create-student-account', input);
+}
+
+export interface SetupResult {
+  mode: 'test' | 'live' | 'unknown';
+  paystack: { ok: boolean; message: string };
+  rules: { ok: boolean; message: string };
+  webhookUrl: string;
+}
+
+/** Checks the keys in Vercel and publishes the security rules. Head teacher only. */
+export function finishPaystackSetup(): Promise<SetupResult> {
+  return callApi<SetupResult>('/api/paystack-setup', {});
 }

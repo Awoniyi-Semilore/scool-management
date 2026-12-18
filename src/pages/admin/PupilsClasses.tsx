@@ -8,7 +8,7 @@ import { OUTSTANDING_FEE } from '../../lib/feeNames';
 import { parseNairaToKobo } from '../../lib/money';
 import { planPupilImport, type ImportPlan } from '../../lib/csvImport';
 import type { LinkRequest, ParentPupilLink, Pupil, SchoolClass, Term } from '../../types';
-import { createStudentAccount } from '../../services/paystack';
+import { createStudentAccount, finishPaystackSetup, type SetupResult } from '../../services/paystack';
 import { SCHOOL } from '../../lib/schoolInfo';
 
 export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) {
@@ -430,7 +430,16 @@ function StudentAccountsPanel({ pupils, phone, setPhone, onMessage }: {
   onMessage: (m: { kind: 'success' | 'error'; text: string }) => void;
 }) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [setup, setSetup] = useState<SetupResult | null>(null);
   const without = pupils.filter((p) => !p.paystackAccount);
+
+  async function checkSetup() {
+    setChecking(true);
+    try { setSetup(await finishPaystackSetup()); }
+    catch (e) { onMessage({ kind: 'error', text: (e as Error).message }); }
+    finally { setChecking(false); }
+  }
 
   async function createAll() {
     if (!window.confirm(`Create account numbers for ${without.length} student${without.length === 1 ? '' : 's'}? Paystack allows 1,000 accounts unless the school asks for more.`)) return;
@@ -459,12 +468,23 @@ function StudentAccountsPanel({ pupils, phone, setPhone, onMessage }: {
           <label className="label" htmlFor="acct-phone">Phone number Paystack keeps for the students</label>
           <input id="acct-phone" className="field" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </div>
+        <button className="btn-secondary" disabled={checking} onClick={checkSetup}>
+          {checking ? 'Checking…' : 'Check setup'}
+        </button>
         {without.length > 0 && (
           <button className="btn-primary" disabled={progress !== null} onClick={createAll}>
             {progress ? `Creating ${progress.done} of ${progress.total}…` : `Create for all ${without.length} without one`}
           </button>
         )}
       </div>
+      {setup && (
+        <div className="mt-3 rounded-lg border border-line p-3 text-sm">
+          <p className="font-medium">{setup.mode === 'live' ? 'Live mode: real money' : setup.mode === 'test' ? 'Test mode: no real money moves' : 'The Paystack key does not look like a secret key'}</p>
+          <p className={setup.paystack.ok ? 'text-green-700' : 'text-red-700'}>{setup.paystack.ok ? '✓' : '✗'} {setup.paystack.message}</p>
+          <p className={setup.rules.ok ? 'text-green-700' : 'text-red-700'}>{setup.rules.ok ? '✓' : '✗'} {setup.rules.message}</p>
+          <p className="mt-1 break-all text-inkMuted">Webhook URL for Paystack: {setup.webhookUrl}</p>
+        </div>
+      )}
       <p className="mt-2 text-xs text-inkMuted">The school’s number is used unless you change it. Paystack needs a phone number for each account; it does not have to be the student’s own.</p>
     </section>
   );
