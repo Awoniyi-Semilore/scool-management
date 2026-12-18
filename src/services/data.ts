@@ -18,6 +18,7 @@ import { feeChangeFor } from '../lib/ledger';
 import type { Teacher, TeacherRequest, WorkType, ResultRow, ResultSheet, PublishedResult, StatementRecord, BankDetails, ChildClaim, AdvanceCredit, ChildPaymentRecord } from '../types';
 import type { Statement } from '../lib/statement';
 import { gradeFor, subjectKey } from '../lib/results';
+import { classStandings } from '../lib/reportCard';
 import { checkApprovalMatchesClaim, validateAllocations } from '../lib/validation';
 import { computeChargeBalances, pupilTotals } from '../lib/ledger';
 import { receiptLines, termsCovered, type ReceiptStudent } from '../lib/receiptLines';
@@ -708,6 +709,27 @@ export async function decideResultSheet(sheet: ResultSheet, approve: boolean, re
   });
   await batch.commit();
   await audit('resultSheet.decide', sheet.id, approve ? `Approved version ${sheet.version}` : `Rejected version ${sheet.version}: ${reason}`);
+  // Class positions change whenever results are published. A failure here never undoes the approval.
+  if (approve) await updateClassPositions(sheet.classId, sheet.sessionId).catch(() => undefined);
+}
+
+/**
+ * Works out each student's position in the class for every term of the session (and for the whole session
+ * once every term is in), and saves it beside the student's published results. Head teacher only.
+ */
+export async function updateClassPositions(classId: string, sessionId: string): Promise<number> {
+  const pupilSnaps = await getDocs(query(collection(db, 'pupils'), where('classId', '==', classId)));
+  const resultSnaps = await Promise.all(pupilSnaps.docs.map((p) => getDoc(doc(db, 'pupilResults', p.id))));
+  const byPupil = new Map<string, PublishedResult[]>();
+  resultSnaps.forEach((snap, i) => {
+    const items = snap.exists() ? (snap.data().items as Record<string, PublishedResult> | undefined) : undefined;
+    byPupil.set(pupilSnaps.docs[i].id, Object.values(items ?? {}));
+  });
+  const standing = classStandings(byPupil, sessionId);
+  const batch = writeBatch(db);
+  for (const [pupilId, s] of standing) batch.set(doc(db, 'pupilResults', pupilId), { pupilId, standing: s }, { merge: true });
+  await batch.commit();
+  return standing.size;
 }
 
 /* ---------- account statements (Stage 4) ---------- */
@@ -763,10 +785,14 @@ export async function saveBankDetails(input: { bankName: string; accountName: st
 
 /* ---------- report card extras: behaviour stars and comments (head teacher) ---------- */
 
+export interface Attendance { opened: number; present: number }
+
 export interface ReportExtras {
-  id: string;             // `${pupilId}_${sessionId}`
+  id: string;             // `${pupilId}_${termId}` (older cards: `${pupilId}_${sessionId}`)
   pupilId: string;
   sessionId: string;
+  termId?: string;        // missing on older cards, which covered the whole session
+  attendance?: Attendance | null;
   classId: string;
   teacherUid: string;
   teacherName: string;
@@ -779,21 +805,28 @@ export interface ReportExtras {
   updatedAt: number;
 }
 
+function checkAttendance(a: Attendance | null | undefined) {
+  if (!a) return;
+  if (!Number.isInteger(a.opened) || !Number.isInteger(a.present) || a.opened < 0 || a.present < 0) throw new Error('Attendance must be whole numbers.');
+  if (a.present > a.opened) throw new Error('A student cannot be present more times than the school opened.');
+}
+
 function checkStars(b: ReportExtras['behaviour']) {
   for (const v of Object.values(b)) {
     if (!Number.isInteger(v) || v < 0 || v > 5) throw new Error('Stars are rated from 0 to 5.');
   }
 }
 
-/** A teacher sends stars and comments for one pupil to the head teacher. Status is pending until reviewed. */
-export async function submitReportComments(args: { pupilId: string; sessionId: string; classId: string; teacherName: string; behaviour: ReportExtras['behaviour']; teacherComment: string }): Promise<void> {
+/** A teacher sends stars, attendance and a comment for one student for one term. Status is pending until reviewed. */
+export async function submitReportComments(args: { pupilId: string; sessionId: string; termId: string; classId: string; teacherName: string; behaviour: ReportExtras['behaviour']; attendance: Attendance | null; teacherComment: string }): Promise<void> {
   const me = auth.currentUser;
   if (!me) throw new Error('Sign in again.');
   checkStars(args.behaviour);
-  const id = `${args.pupilId}_${args.sessionId}`;
+  checkAttendance(args.attendance);
+  const id = `${args.pupilId}_${args.termId}`;
   await setDoc(doc(db, 'reportExtras', id), {
-    id, pupilId: args.pupilId, sessionId: args.sessionId, classId: args.classId,
-    teacherUid: me.uid, teacherName: args.teacherName, status: 'pending', behaviour: args.behaviour,
+    id, pupilId: args.pupilId, sessionId: args.sessionId, termId: args.termId, classId: args.classId,
+    teacherUid: me.uid, teacherName: args.teacherName, status: 'pending', behaviour: args.behaviour, attendance: args.attendance,
     teacherComment: args.teacherComment.trim() || null, headComment: null, reviewReason: null,
     updatedBy: me.uid, updatedAt: Date.now(),
   } satisfies ReportExtras);
@@ -810,29 +843,14 @@ export async function reviewReportExtras(x: ReportExtras, approve: boolean, reas
 }
 
 /** Head teacher edits a card. The edit is recorded with the old and new comments, and the card stays approved. */
-export async function editReportExtras(x: ReportExtras, changes: { behaviour: ReportExtras['behaviour']; teacherComment: string; headComment: string }): Promise<void> {
+export async function editReportExtras(x: ReportExtras, changes: { behaviour: ReportExtras['behaviour']; attendance: Attendance | null; teacherComment: string; headComment: string }): Promise<void> {
   checkStars(changes.behaviour);
+  checkAttendance(changes.attendance);
   await updateDoc(doc(db, 'reportExtras', x.id), {
-    behaviour: changes.behaviour, teacherComment: changes.teacherComment.trim() || null,
+    behaviour: changes.behaviour, attendance: changes.attendance, teacherComment: changes.teacherComment.trim() || null,
     headComment: changes.headComment.trim() || null, status: 'approved', updatedAt: Date.now(),
   });
   await audit('reportExtras.edit', x.id, `Edited the card (was teacher’s comment: “${x.teacherComment ?? ''}”, head teacher’s comment: “${x.headComment ?? ''}”)`);
-}
-
-export async function saveReportExtras(args: { pupilId: string; sessionId: string; behaviour: ReportExtras['behaviour']; teacherComment: string; headComment: string }): Promise<void> {
-  const me = auth.currentUser;
-  if (!me) throw new Error('Sign in again.');
-  checkStars(args.behaviour);
-  const id = `${args.pupilId}_${args.sessionId}`;
-  const existing = await getDoc(doc(db, 'reportExtras', id));
-  const classId = existing.exists() ? (existing.data() as ReportExtras).classId : '';
-  await setDoc(doc(db, 'reportExtras', id), {
-    id, pupilId: args.pupilId, sessionId: args.sessionId, classId,
-    teacherUid: me.uid, teacherName: me.displayName || me.email || 'Head Teacher', status: 'approved', behaviour: args.behaviour,
-    teacherComment: args.teacherComment.trim() || null, headComment: args.headComment.trim() || null, reviewReason: null,
-    updatedBy: me.uid, updatedAt: Date.now(),
-  } satisfies ReportExtras);
-  await audit('reportExtras.save', id, 'Updated stars and comments');
 }
 
 /** Repair: copies pending transfers sent before per-child records existed. Safe to run again. */

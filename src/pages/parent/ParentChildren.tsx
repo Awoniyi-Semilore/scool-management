@@ -3,12 +3,17 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { collection, onSnapshot, query, where, addDoc, getDocs, type Unsubscribe } from 'firebase/firestore';
 import { db, auth, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty, StatusBadge } from '../../components/ui';
-import type { LinkRequest, ParentPupilLink, Pupil, SchoolClass } from '../../types';
+import { Link } from 'react-router-dom';
+import { formatNaira } from '../../lib/money';
+import { pupilTotals } from '../../lib/ledger';
+import type { Charge, ChildPaymentRecord, LinkRequest, ParentPupilLink, Pupil, SchoolClass } from '../../types';
 
 export default function ParentChildren() {
   const [links, setLinks] = useState<ParentPupilLink[] | null>(null);
   const [pupils, setPupils] = useState<Pupil[] | null>(null);
   const [classes, setClasses] = useState<SchoolClass[] | null>(null);
+  const [charges, setCharges] = useState<Charge[] | null>(null);
+  const [payments, setPayments] = useState<ChildPaymentRecord[] | null>(null);
   const [requests, setRequests] = useState<LinkRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -20,7 +25,7 @@ export default function ParentChildren() {
     const unsubs: Unsubscribe[] = [
       onSnapshot(query(collection(db, 'parentLinks'), where('parentUid', '==', uid)), (s) => setLinks(s.docs.map((d) => ({ id: d.id, ...d.data() }) as ParentPupilLink)), fail),
       onSnapshot(query(collection(db, 'linkRequests'), where('parentUid', '==', uid)), (s) => setRequests(s.docs.map((d) => ({ id: d.id, ...d.data() }) as LinkRequest)), fail),
-      ...linkedListeners(uid, { setPupils, fail }),
+      ...linkedListeners(uid, { setPupils, setCharges, setChildPayments: setPayments, fail }),
       onSnapshot(collection(db, 'classes'), (s) => setClasses(s.docs.map((d) => ({ id: d.id, ...d.data() }) as SchoolClass)), fail),
     ];
     return () => unsubs.forEach((u) => u());
@@ -41,12 +46,30 @@ export default function ParentChildren() {
         <Empty title="No children linked yet" hint="Use the form below to ask the school to link a child to your account. The child will appear here after your request is approved." />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          {myPupils.map((p) => (
-            <div key={p.id} className="card">
-              <p className="text-lg font-bold">{p.firstName} {p.lastName}</p>
-              <p className="text-sm text-inkMuted">Admission no. {p.admissionNumber} · {className(p.classId) || 'Class not set'}</p>
-            </div>
-          ))}
+          {myPupils.map((p) => {
+            const owed = charges && payments
+              ? pupilTotals(charges.filter((c) => c.pupilId === p.id), payments.flatMap((x) => x.allocations).filter((a) => a.pupilId === p.id), []).outstanding
+              : null;
+            return (
+              <div key={p.id} className="card space-y-3">
+                <div>
+                  <p className="text-lg font-bold">{p.firstName} {p.lastName}</p>
+                  <p className="text-sm text-inkMuted">Admission no. {p.admissionNumber || 'not set'} · {className(p.classId) || 'Class not set'}</p>
+                </div>
+                {owed !== null && (
+                  <p className="text-sm">{owed > 0 ? <>Fees still owed: <span className="font-bold">{formatNaira(owed)}</span></> : <span className="font-semibold">All fees paid. Nothing is owed.</span>}</p>
+                )}
+                {p.paystackAccount && (
+                  <p className="text-sm">{p.firstName}’s school account: <span className="font-bold tabular-nums">{p.paystackAccount.accountNumber}</span> · {p.paystackAccount.bankName}</p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Link className="btn-secondary px-3 py-1.5" to="/parent/fees">Fees</Link>
+                  <Link className="btn-secondary px-3 py-1.5" to="/parent/receipts">Receipts</Link>
+                  <Link className="btn-secondary px-3 py-1.5" to="/parent/report">Report card</Link>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

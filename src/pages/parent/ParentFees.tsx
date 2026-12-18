@@ -5,6 +5,7 @@ import { db, auth, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { formatNaira } from '../../lib/money';
 import { pupilTotals } from '../../lib/ledger';
+import { termLabel } from '../../lib/receiptLines';
 import type { Charge, ChildPaymentRecord, ParentPupilLink, Pupil, PaymentSubmission } from '../../types';
 
 export default function ParentFees() {
@@ -72,7 +73,7 @@ export default function ParentFees() {
                   <tbody>
                     {[...mine].sort((a, b) => a.termId.localeCompare(b.termId)).map((c) => (
                       <tr key={c.id}>
-                        <td>{c.termId.replace('_', ' · term ')}</td>
+                        <td>{termLabel(c.termId)}</td>
                         <td>{c.description}</td>
                         <td>{c.kind === 'discount' ? 'Discount' : c.kind === 'opening_balance' ? 'Brought forward' : 'Fee'}</td>
                         <td className="text-right">{c.kind === 'discount' ? `− ${formatNaira(c.amount)}` : formatNaira(c.amount)}</td>

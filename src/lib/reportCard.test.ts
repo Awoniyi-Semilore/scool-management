@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReport, buildTermReport, nextTermStart, termNoOf, termsWithResults } from './reportCard';
+import { buildReport, buildTermReport, classStandings, nextTermStart, ordinal, rank, termNoOf, termsWithResults } from './reportCard';
 import type { PublishedResult, Term } from '../types';
 
 const r = (subject: string, termId: string, total: number, grade = 'x', sessionId = 's1'): PublishedResult => ({
@@ -58,5 +58,27 @@ describe('report card', () => {
     expect(nextTermStart(terms, 's1', 1)).toBe('2027-01-11');
     expect(nextTermStart(terms, 's1', 3)).toBe('2027-09-13');
     expect(nextTermStart(terms.slice(0, 3), 's1', 3)).toBeNull();
+  });
+  it('ranks with shared places for equal scores', () => {
+    const out = rank(new Map([['a', 80], ['b', 90], ['c', 80], ['d', 50]]));
+    expect(out.get('b')).toEqual({ position: 1, outOf: 4 });
+    expect(out.get('a')?.position).toBe(2);
+    expect(out.get('c')?.position).toBe(2);
+    expect(out.get('d')?.position).toBe(4);
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st']);
+  });
+  it('gives term positions, and a session position only to students with every term', () => {
+    const p = (pupilId: string, list: PublishedResult[]) => [pupilId, list.map((x) => ({ ...x, pupilId }))] as const;
+    const by = new Map([
+      p('ada', [r('English', 's1_1', 90), r('Maths', 's1_1', 70), r('English', 's1_2', 60), r('Maths', 's1_2', 60), r('English', 's1_3', 80), r('Maths', 's1_3', 80)]),
+      p('bayo', [r('English', 's1_1', 50), r('Maths', 's1_1', 60), r('English', 's1_2', 90), r('Maths', 's1_2', 90), r('English', 's1_3', 70), r('Maths', 's1_3', 70)]),
+      p('chi', [r('English', 's1_1', 99)]),
+    ]);
+    const s = classStandings(by, 's1');
+    expect(s.get('chi')).toEqual({ s1_1: { position: 1, outOf: 3 } });
+    expect(s.get('ada')?.s1_1).toEqual({ position: 2, outOf: 3 });
+    expect(s.get('bayo')?.s1_2).toEqual({ position: 1, outOf: 2 });
+    expect(s.get('ada')?.s1_session).toEqual({ position: 1, outOf: 2 });
+    expect(s.get('bayo')?.s1_session).toEqual({ position: 2, outOf: 2 });
   });
 });

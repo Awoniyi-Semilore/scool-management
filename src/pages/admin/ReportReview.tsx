@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import ReportCard from '../../components/ReportCard';
 import { StatusTag } from '../teacher/TeacherComments';
-import { editReportExtras, reviewReportExtras, type ReportExtras } from '../../services/data';
+import { editReportExtras, reviewReportExtras, updateClassPositions, type ReportExtras } from '../../services/data';
+import { groupCards, loadResults } from '../../services/reportCards';
+import type { Standing } from '../../lib/reportCard';
 import type { AcademicSession, PublishedResult, Pupil, SchoolClass, Term } from '../../types';
 
 type Msg = { kind: 'success' | 'error'; text: string } | null;
@@ -23,7 +25,8 @@ export default function ReportReview() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const [draft, setDraft] = useState({ punctuality: 5, neatness: 5, cooperation: 5, participation: 5, teacherComment: '', headComment: '' });
+  const [draft, setDraft] = useState({ punctuality: 5, neatness: 5, cooperation: 5, participation: 5, opened: '', present: '', teacherComment: '', headComment: '' });
+  const [standing, setStanding] = useState<Record<string, Standing>>({});
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -43,14 +46,16 @@ export default function ReportReview() {
   const sessionId = activeTerm?.sessionId ?? sessions.find((s) => s.active)?.id ?? '';
 
   const classPupils = useMemo(() => (pupils ?? []).filter((p) => p.classId === classId).sort((a, b) => a.lastName.localeCompare(b.lastName)), [pupils, classId]);
-  const cardFor = (pupilId: string) => cards.find((c) => c.pupilId === pupilId && c.sessionId === sessionId) ?? null;
+  // The card under review is the current term's. Older cards covered the whole session.
+  const cardFor = (pupilId: string) => (activeTerm ? cards.find((c) => c.pupilId === pupilId && c.termId === activeTerm.id) : undefined)
+    ?? cards.find((c) => c.pupilId === pupilId && c.sessionId === sessionId && !c.termId) ?? null;
   const open = classPupils.find((p) => p.id === openId) ?? null;
   const openCard = open ? cardFor(open.id) : null;
 
   useEffect(() => {
     if (!open || !sessionId) return;
     setItems(undefined); setEditing(false); setReason('');
-    getDoc(doc(db, 'pupilResults', open.id)).then((s) => setItems(s.exists() ? (s.data().items as Record<string, PublishedResult>) : null));
+    loadResults(open.id).then((r) => { setItems(r.items); setStanding(r.standing); }).catch((e) => setMsg({ kind: 'error', text: (e as Error).message }));
   }, [openId, sessionId]);
 
   const results = useMemo(() => Object.values(items ?? {}), [items]);
@@ -73,16 +78,27 @@ export default function ReportReview() {
     if (!window.confirm('Please confirm once more. The parent will see the changed card.')) return;
     setBusy(true); setMsg(null);
     try {
-      await editReportExtras(openCard, { behaviour: { punctuality: draft.punctuality, neatness: draft.neatness, cooperation: draft.cooperation, participation: draft.participation }, teacherComment: draft.teacherComment, headComment: draft.headComment });
+      const attendance = draft.opened.trim() && draft.present.trim() ? { opened: Number(draft.opened), present: Number(draft.present) } : null;
+      await editReportExtras(openCard, { behaviour: { punctuality: draft.punctuality, neatness: draft.neatness, cooperation: draft.cooperation, participation: draft.participation }, attendance, teacherComment: draft.teacherComment, headComment: draft.headComment });
       setMsg({ kind: 'success', text: 'Card changed and approved.' });
       setEditing(false);
     } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
     finally { setBusy(false); }
   }
 
+  async function refreshPositions() {
+    setBusy(true); setMsg(null);
+    try {
+      const n = await updateClassPositions(classId, sessionId);
+      setMsg({ kind: 'success', text: `Class positions updated for ${n} student(s).` });
+      if (open) loadResults(open.id).then((r) => setStanding(r.standing)).catch(() => undefined);
+    } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
+    finally { setBusy(false); }
+  }
+
   function startEdit() {
     if (!openCard) return;
-    setDraft({ ...openCard.behaviour, teacherComment: openCard.teacherComment ?? '', headComment: openCard.headComment ?? '' });
+    setDraft({ ...openCard.behaviour, opened: openCard.attendance ? String(openCard.attendance.opened) : '', present: openCard.attendance ? String(openCard.attendance.present) : '', teacherComment: openCard.teacherComment ?? '', headComment: openCard.headComment ?? '' });
     setEditing(true);
   }
 
@@ -100,6 +116,13 @@ export default function ReportReview() {
             onClick={() => { setClassId(c.id); setOpenId(null); }}>{c.name}</button>
         ))}
       </div>
+
+      {classId && sessionId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-3 text-sm">
+          <p className="text-inkMuted">Class positions update by themselves when you approve results. Use this if results were approved before positions existed.</p>
+          <button className="btn-secondary" disabled={busy} onClick={refreshPositions}>Update class positions</button>
+        </div>
+      )}
 
       {classPupils.length === 0 ? <Empty title="No students in this class" hint="Choose another class or add students to this class." /> : (
         <div className="card overflow-x-auto p-0">
@@ -124,7 +147,7 @@ export default function ReportReview() {
           {items === undefined ? <Loading /> : (
             <ReportCard pupilName={`${open.firstName} ${open.lastName}`} admissionNumber={open.admissionNumber || '—'} className={className}
               sessionLabel={sessions.find((s) => s.id === sessionId)?.label ?? ''} sessionId={sessionId}
-              results={results} terms={terms} extras={openCard && !editing ? openCard : null} />
+              results={results} terms={terms} extrasByTerm={groupCards(cards, open.id, sessionId)} standing={standing} />
           )}
 
           {!openCard ? (
@@ -137,6 +160,10 @@ export default function ReportReview() {
                   <div key={k}><label className="label" htmlFor={`e-${k}`}>{k.charAt(0).toUpperCase() + k.slice(1)} (0 to 5)</label>
                     <input id={`e-${k}`} type="number" min={0} max={5} className="field" value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value) })} /></div>
                 ))}
+                <div><label className="label" htmlFor="e-opened">Times school opened</label>
+                  <input id="e-opened" type="number" min={0} className="field" value={draft.opened} onChange={(e) => setDraft({ ...draft, opened: e.target.value })} /></div>
+                <div><label className="label" htmlFor="e-present">Times present</label>
+                  <input id="e-present" type="number" min={0} className="field" value={draft.present} onChange={(e) => setDraft({ ...draft, present: e.target.value })} /></div>
                 <div className="sm:col-span-2"><label className="label" htmlFor="e-tc">Teacher’s comment</label>
                   <textarea id="e-tc" rows={2} className="field" value={draft.teacherComment} onChange={(e) => setDraft({ ...draft, teacherComment: e.target.value })} /></div>
                 <div className="sm:col-span-2"><label className="label" htmlFor="e-hc">Head teacher’s comment</label>

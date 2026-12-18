@@ -22,7 +22,8 @@ export default function TeacherComments() {
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [classId, setClassId] = useState('');
   const [roster, setRoster] = useState<ClassRoster | null | undefined>(undefined);
-  const [rows, setRows] = useState<Record<string, { stars: Stars; comment: string; saved?: ReportExtras | null }>>({});
+  const [rows, setRows] = useState<Record<string, { stars: Stars; comment: string; present: string; saved?: ReportExtras | null }>>({});
+  const [opened, setOpened] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
@@ -50,29 +51,36 @@ export default function TeacherComments() {
     return onSnapshot(doc(db, 'classRosters', classId), (s) => setRoster(s.exists() ? (s.data() as ClassRoster) : null));
   }, [classId]);
 
-  // Load what was already sent for each child in this class and session.
+  // Load what was already sent for each child in this class for the current term.
   useEffect(() => {
-    if (!roster || !sessionId) return;
+    if (!roster || !term) return;
     (async () => {
       const next: typeof rows = {};
+      let openedSaved = '';
       for (const p of roster.pupils) {
-        const snap = await getDoc(doc(db, 'reportExtras', `${p.id}_${sessionId}`));
-        const saved = snap.exists() ? (snap.data() as ReportExtras) : null;
-        next[p.id] = { stars: saved?.behaviour ?? EMPTY, comment: saved?.teacherComment ?? '', saved };
+        const snap = await getDoc(doc(db, 'reportExtras', `${p.id}_${term.id}`)).catch(() => null);
+        const saved = snap?.exists() ? (snap.data() as ReportExtras) : null;
+        if (saved?.attendance && !openedSaved) openedSaved = String(saved.attendance.opened);
+        next[p.id] = { stars: saved?.behaviour ?? EMPTY, comment: saved?.teacherComment ?? '', present: saved?.attendance ? String(saved.attendance.present) : '', saved };
       }
       setRows(next);
+      setOpened(openedSaved);
     })().catch((e) => setMsg({ kind: 'error', text: (e as Error).message }));
-  }, [roster, sessionId]);
+  }, [roster, term?.id]);
 
   async function sendAll() {
-    if (!teacher || !roster || !sessionId) return;
+    if (!teacher || !roster || !sessionId || !term) return;
     setBusy(true); setMsg(null);
     try {
+      const open = opened.trim() === '' ? null : Number(opened);
       let n = 0;
       for (const p of roster.pupils) {
         const r = rows[p.id];
         if (!r || r.saved?.status === 'approved') continue;   // approved cards are changed by the head teacher only
-        await submitReportComments({ pupilId: p.id, sessionId, classId, teacherName: teacher.fullName, behaviour: r.stars, teacherComment: r.comment });
+        const present = r.present.trim() === '' ? null : Number(r.present);
+        if ((open === null) !== (present === null)) throw new Error(`Fill in attendance for ${p.name}, or leave both attendance boxes empty.`);
+        const attendance = open !== null && present !== null ? { opened: open, present } : null;
+        await submitReportComments({ pupilId: p.id, sessionId, termId: term.id, classId, teacherName: teacher.fullName, behaviour: r.stars, attendance, teacherComment: r.comment });
         n++;
       }
       setMsg({ kind: 'success', text: `${n} card(s) sent to the Head Teacher for review.` });
@@ -86,7 +94,7 @@ export default function TeacherComments() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Report card comments" subtitle="Rate each child’s personal development out of 5 and add a comment. The Head Teacher reviews each card before parents can see it." />
+      <PageHeader title="Report card comments" subtitle="For this term, rate each student’s personal development out of 5, add attendance and a comment. The Head Teacher reviews each card before parents can see it." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
       {!term && <Notice kind="info">There is no active term. Ask the Head Teacher to set the current term before entering comments.</Notice>}
       {myClasses.length === 0 ? <Empty title="No classes assigned" hint="Ask the Head Teacher to assign a class to your account." /> : (
@@ -96,7 +104,10 @@ export default function TeacherComments() {
               <select id="tc-class" className="field" value={classId} onChange={(e) => setClassId(e.target.value)}>
                 {myClasses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select></div>
-            <div><label className="label">Session</label><p className="field flex items-center">{sessions.find((s) => s.id === sessionId)?.label ?? '—'}</p></div>
+            <div><label className="label">Term</label><p className="field flex items-center">{term ? `${term.name}, ${sessions.find((s) => s.id === sessionId)?.label ?? ''}` : '—'}</p></div>
+            <div className="sm:col-span-2"><label className="label" htmlFor="tc-opened">Times school opened this term</label>
+              <input id="tc-opened" type="number" min={0} inputMode="numeric" className="field" value={opened} onChange={(e) => setOpened(e.target.value)} />
+              <p className="mt-1 text-xs text-inkMuted">Count morning and afternoon separately if your register does. Then enter each student’s times present below.</p></div>
           </div>
           {roster === undefined ? <Loading /> : !roster || roster.pupils.length === 0 ? (
             <Empty title="No students in this class yet" hint="Students will appear here after they are added to the class." />
@@ -123,6 +134,11 @@ export default function TeacherComments() {
                               onChange={(e) => setRows({ ...rows, [p.id]: { ...r, stars: { ...r.stars, [l.key]: Number(e.target.value) } } })} />
                           </div>
                         ))}
+                        <div>
+                          <label className="label" htmlFor={`${p.id}-present`}>Times present</label>
+                          <input id={`${p.id}-present`} type="number" min={0} inputMode="numeric" className="field" disabled={locked} value={r.present}
+                            onChange={(e) => setRows({ ...rows, [p.id]: { ...r, present: e.target.value } })} />
+                        </div>
                         <div className="sm:col-span-2">
                           <label className="label" htmlFor={`${p.id}-comment`}>Teacher’s comment</label>
                           <textarea id={`${p.id}-comment`} rows={2} className="field" disabled={locked} value={r.comment}

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { buildReport, buildTermReport, longDate, nextTermStart, termsWithResults, type Report, type TermNo, type TermReport } from '../lib/reportCard';
+import { buildReport, buildTermReport, longDate, nextTermStart, ordinal, termsWithResults, type Report, type Standing, type TermNo, type TermReport } from '../lib/reportCard';
 import { gradeFor } from '../lib/results';
-import type { ReportExtras } from '../services/data';
+import type { Attendance, ReportExtras } from '../services/data';
+import type { CardExtras } from '../services/reportCards';
 import type { PublishedResult, Term } from '../types';
 
 export function Stars({ value, label }: { value: number; label: string }) {
@@ -27,9 +28,13 @@ type View = 'session' | TermNo;
 
 /** The report card. Figures come from published results only. Printing uses the browser's print dialog.
  * It shows one term, or the whole session with the average of the three terms. */
-export default function ReportCard({ pupilName, admissionNumber, className, sessionLabel, sessionId, results, terms, extras }: {
+export default function ReportCard({ pupilName, admissionNumber, className, sessionLabel, sessionId, results, terms, extrasByTerm, standing }: {
   pupilName: string; admissionNumber: string; className: string; sessionLabel: string;
-  sessionId: string; results: PublishedResult[]; terms: Term[]; extras: ReportExtras | null;
+  sessionId: string; results: PublishedResult[]; terms: Term[];
+  /** Stars, comments and attendance for each term. 'legacy' is an older card that covered the whole session. */
+  extrasByTerm: CardExtras;
+  /** Positions in class, keyed "<sessionId>_<term>" or "<sessionId>_session". */
+  standing?: Record<string, Standing>;
 }) {
   const report = useMemo(() => buildReport(results, sessionId), [results, sessionId]);
   const available = useMemo(() => termsWithResults(results, sessionId), [results, sessionId]);
@@ -38,13 +43,20 @@ export default function ReportCard({ pupilName, admissionNumber, className, sess
   const view: View = picked !== null && (picked === 'session' || available.includes(picked)) ? picked : defaultView;
   const termReport = view === 'session' ? null : buildTermReport(results, sessionId, view);
   const nextStart = view === 'session' ? nextTermStart(terms, sessionId, 3) : nextTermStart(terms, sessionId, view);
+  const extras = view === 'session'
+    ? extrasByTerm[3] ?? extrasByTerm[2] ?? extrasByTerm[1] ?? extrasByTerm.legacy ?? null
+    : extrasByTerm[view] ?? extrasByTerm.legacy ?? null;
+  const place = standing?.[`${sessionId}_${view}`] ?? null;
+  const attendance: Attendance | null = view === 'session'
+    ? sumAttendance(([1, 2, 3] as const).map((n) => extrasByTerm[n]?.attendance ?? null))
+    : extrasByTerm[view]?.attendance ?? null;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
         <div>
           <label className="label" htmlFor="rc-view">Show</label>
-          <select id="rc-view" className="field" value={String(view)} onChange={(e) => setPicked(e.target.value === 'session' ? 'session' : (Number(e.target.value) as TermNo))}>
+          <select id="rc-view" className="field" value={String(view)} onChange={(e) => { const v: View = e.target.value === 'session' ? 'session' : (Number(e.target.value) as TermNo); setPicked(v); }}>
             {available.map((n) => <option key={n} value={n}>{TERM_LABEL[n]}</option>)}
             <option value="session">Whole session</option>
           </select>
@@ -65,6 +77,10 @@ export default function ReportCard({ pupilName, admissionNumber, className, sess
           <div><dt className="text-inkMuted">Admission no.</dt><dd className="font-semibold">{admissionNumber || '–'}</dd></div>
           <div><dt className="text-inkMuted">Class</dt><dd className="font-semibold">{className || '–'}</dd></div>
           <div><dt className="text-inkMuted">Class teacher</dt><dd className="font-semibold">{extras?.teacherName || '–'}</dd></div>
+          {place && <div><dt className="text-inkMuted">Position in class</dt><dd className="font-semibold">{ordinal(place.position)} of {place.outOf}</dd></div>}
+          {attendance && <div><dt className="text-inkMuted">Times school opened</dt><dd className="font-semibold tabular-nums">{attendance.opened}</dd></div>}
+          {attendance && <div><dt className="text-inkMuted">Times present</dt><dd className="font-semibold tabular-nums">{attendance.present}</dd></div>}
+          {attendance && <div><dt className="text-inkMuted">Times absent</dt><dd className="font-semibold tabular-nums">{attendance.opened - attendance.present}</dd></div>}
         </dl>
 
         {termReport ? <TermTable t={termReport} /> : <SessionTable report={report} />}
@@ -205,4 +221,10 @@ function SessionTable({ report }: { report: Report }) {
       )}
     </>
   );
+}
+
+function sumAttendance(list: (Attendance | null)[]): Attendance | null {
+  const have = list.filter((a): a is Attendance => !!a);
+  if (!have.length) return null;
+  return { opened: have.reduce((x, a) => x + a.opened, 0), present: have.reduce((x, a) => x + a.present, 0) };
 }

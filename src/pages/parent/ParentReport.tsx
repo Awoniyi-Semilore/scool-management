@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { linkedListeners } from '../../services/parentListeners';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import ReportCard from '../../components/ReportCard';
-import type { ReportExtras } from '../../services/data';
+import { loadCards, loadResults, type CardExtras } from '../../services/reportCards';
+import type { Standing } from '../../lib/reportCard';
 import type { AcademicSession, PublishedResult, Pupil, SchoolClass, Term } from '../../types';
 import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 
@@ -18,7 +18,8 @@ export default function ParentReport() {
   const [pupilId, setPupilId] = useState('');
   const [sessionId, setSessionId] = useState('');
   const [items, setItems] = useState<Record<string, PublishedResult> | null | undefined>(undefined);
-  const [extras, setExtras] = useState<ReportExtras | null>(null);
+  const [cards, setCards] = useState<CardExtras>({});
+  const [standing, setStanding] = useState<Record<string, Standing>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,10 +39,8 @@ export default function ParentReport() {
   useEffect(() => {
     if (!pupilId || !sessionId) return;
     setItems(undefined);
-    getDoc(doc(db, 'pupilResults', pupilId)).then((s) => setItems(s.exists() ? (s.data().items as Record<string, PublishedResult>) : null))
-      .catch((e) => setError((e as Error).message));
-    getDoc(doc(db, 'reportExtras', `${pupilId}_${sessionId}`)).then((s) => setExtras(s.exists() ? (s.data() as ReportExtras) : null))
-      .catch(() => setExtras(null));
+    loadResults(pupilId).then((r) => { setItems(r.items); setStanding(r.standing); }).catch((e) => setError((e as Error).message));
+    loadCards(pupilId, sessionId).then(setCards).catch(() => setCards({}));
   }, [pupilId, sessionId]);
 
   const results = useMemo(() => Object.values(items ?? {}), [items]);
@@ -67,7 +66,7 @@ export default function ParentReport() {
       {items === undefined || !pupil ? <Loading /> : (
         <ReportCard pupilName={`${pupil.firstName} ${pupil.lastName}`} admissionNumber={pupil.admissionNumber}
           className={classes.find((c) => c.id === pupil.classId)?.name ?? ''} sessionLabel={sessions.find((s) => s.id === sessionId)?.label ?? ''}
-          sessionId={sessionId} results={results} terms={terms} extras={extras} />
+          sessionId={sessionId} results={results} terms={terms} extrasByTerm={cards} standing={standing} />
       )}
     </div>
   );
