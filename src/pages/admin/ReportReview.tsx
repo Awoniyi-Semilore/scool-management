@@ -49,6 +49,8 @@ export default function ReportReview() {
   // The card under review is the current term's. Older cards covered the whole session.
   const cardFor = (pupilId: string) => (activeTerm ? cards.find((c) => c.pupilId === pupilId && c.termId === activeTerm.id) : undefined)
     ?? cards.find((c) => c.pupilId === pupilId && c.sessionId === sessionId && !c.termId) ?? null;
+  const waitingIn = (cid: string) => (pupils ?? []).filter((p) => p.classId === cid && cardFor(p.id)?.status === 'pending').length;
+  const waitingHere = classPupils.filter((p) => cardFor(p.id)?.status === 'pending');
   const open = classPupils.find((p) => p.id === openId) ?? null;
   const openCard = open ? cardFor(open.id) : null;
 
@@ -59,6 +61,8 @@ export default function ReportReview() {
   }, [openId, sessionId]);
 
   const results = useMemo(() => Object.values(items ?? {}), [items]);
+  // On a phone the card opens below the list, so bring it into view.
+  useEffect(() => { if (openId) document.getElementById('card-view')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [openId]);
   const className = classes.find((c) => c.id === classId)?.name ?? '';
 
   async function act(approve: boolean) {
@@ -66,10 +70,27 @@ export default function ReportReview() {
     setBusy(true); setMsg(null);
     try {
       await reviewReportExtras(openCard, approve, reason);
-      setMsg({ kind: 'success', text: approve ? 'Approved. The parent can now see this card.' : 'Sent back to the teacher with your reason.' });
-      setOpenId(null);
+      // Go straight to the next card waiting in this class, so the head teacher can work down the list.
+      const next = waitingHere.find((p) => p.id !== openCard.pupilId);
+      setMsg({ kind: 'success', text: (approve ? 'Approved. The parent can now see this card.' : 'Sent back to the teacher with your reason.') + (next ? ` Now showing ${next.firstName} ${next.lastName}.` : '') });
+      setOpenId(next?.id ?? null);
     } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
     finally { setBusy(false); }
+  }
+
+  /** Approves every card waiting in this class at once, for when the head teacher has read them on paper or trusts the teacher. */
+  async function approveClass() {
+    const list = waitingHere.map((p) => cardFor(p.id)).filter((c): c is ReportExtras => !!c);
+    if (!list.length) return;
+    if (!window.confirm(`Approve all ${list.length} waiting cards in ${className}? Parents will see them straight away.`)) return;
+    setBusy(true); setMsg(null);
+    let failed = 0;
+    for (const c of list) {
+      try { await reviewReportExtras(c, true); } catch { failed += 1; }
+    }
+    setBusy(false);
+    setOpenId(null);
+    setMsg(failed ? { kind: 'error', text: `${list.length - failed} approved; ${failed} could not be approved. Try those again.` } : { kind: 'success', text: `All ${list.length} cards in ${className} approved.` });
   }
 
   async function saveEdit() {
@@ -90,7 +111,7 @@ export default function ReportReview() {
     setBusy(true); setMsg(null);
     try {
       const n = await updateClassPositions(classId, sessionId);
-      setMsg({ kind: 'success', text: `Class positions updated for ${n} student(s).` });
+      setMsg({ kind: 'success', text: n === 1 ? 'Class position updated for 1 student.' : `Class positions updated for ${n} students.` });
       if (open) loadResults(open.id).then((r) => setStanding(r.standing)).catch(() => undefined);
     } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }); }
     finally { setBusy(false); }
@@ -108,12 +129,12 @@ export default function ReportReview() {
     <div className="space-y-6">
       <PageHeader title="Approve report cards" subtitle="Choose a class, then open a student’s card to review it as the parent will see it." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
-      {!sessionId && <Notice kind="info">There is no active session or term. Set one in Settings before reviewing report cards.</Notice>}
+      {!sessionId && <Notice kind="info">There is no current term. Choose one in Settings before reviewing report cards.</Notice>}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by class">
         {[...classes].sort((a, b) => a.name.localeCompare(b.name)).map((c) => (
           <button key={c.id} className={classId === c.id ? 'btn-primary' : 'btn-secondary'} aria-pressed={classId === c.id}
-            onClick={() => { setClassId(c.id); setOpenId(null); }}>{c.name}</button>
+            onClick={() => { setClassId(c.id); setOpenId(null); }}>{c.name}{waitingIn(c.id) ? ` (${waitingIn(c.id)} waiting)` : ''}</button>
         ))}
       </div>
 
@@ -124,10 +145,20 @@ export default function ReportReview() {
         </div>
       )}
 
+      {waitingHere.length > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm">{waitingHere.length} cards in {className} are waiting for you.</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-secondary" disabled={busy} onClick={() => setOpenId(waitingHere[0].id)}>Review one by one</button>
+            <button className="btn-primary" disabled={busy} onClick={approveClass}>Approve all {waitingHere.length}</button>
+          </div>
+        </div>
+      )}
+
       {classPupils.length === 0 ? <Empty title="No students in this class" hint="Choose another class or add students to this class." /> : (
         <div className="card overflow-x-auto p-0">
           <table className="table w-full">
-            <thead><tr><th>Child</th><th>Admission no.</th><th>Card</th><th></th></tr></thead>
+            <thead><tr><th>Student</th><th>Admission no.</th><th>Card</th><th></th></tr></thead>
             <tbody>
               {classPupils.map((p) => (
                 <tr key={p.id}>
@@ -143,7 +174,7 @@ export default function ReportReview() {
       )}
 
       {open && (
-        <section className="space-y-4">
+        <section id="card-view" className="scroll-mt-4 space-y-4">
           {items === undefined ? <Loading /> : (
             <ReportCard pupilName={`${open.firstName} ${open.lastName}`} admissionNumber={open.admissionNumber || '—'} className={className}
               sessionLabel={sessions.find((s) => s.id === sessionId)?.label ?? ''} sessionId={sessionId}
@@ -184,7 +215,7 @@ export default function ReportReview() {
                 </div>
               </div>
               <div>
-                <label className="label" htmlFor="rv-reason">Reason for returning the card (required)</label>
+                <label className="label" htmlFor="rv-reason">Reason, if you return it to the teacher</label>
                 <input id="rv-reason" className="field" placeholder="e.g. Please check the neatness stars" value={reason} onChange={(e) => setReason(e.target.value)} />
               </div>
               <div className="flex flex-wrap justify-end gap-2">
