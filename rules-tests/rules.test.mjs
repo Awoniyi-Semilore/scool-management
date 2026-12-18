@@ -493,6 +493,24 @@ test('a teacher cannot publish their own comments', async () => {
   await setDoc(doc(as('tch1'), 'reportExtras', 'pupilA_s10'), { pupilId: 'pupilA', sessionId: 's10', classId: 'c1', teacherUid: 'tch1', status: 'pending', behaviour: {} });
   await assertFails(updateDoc(doc(as('tch1'), 'reportExtras', 'pupilA_s10'), { status: 'approved' }));
 });
+test('a teacher sends a per-term card with attendance; a returned card can be sent again', async () => {
+  await seedResults();
+  const card = { id: 'pupilA_s9_1', pupilId: 'pupilA', sessionId: 's9', termId: 's9_1', classId: 'c1', teacherUid: 'tch1', status: 'pending',
+    behaviour: { punctuality: 4 }, attendance: { opened: 60, present: 58 }, teacherComment: 'Good term' };
+  await assertSucceeds(setDoc(doc(as('tch1'), 'reportExtras', 'pupilA_s9_1'), card));
+  await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), 'reportExtras', 'pupilA_s9_1'), { status: 'rejected', reviewReason: 'Check attendance' }));
+  await assertSucceeds(setDoc(doc(as('tch1'), 'reportExtras', 'pupilA_s9_1'), { ...card, attendance: { opened: 60, present: 57 } }));
+  await assertFails(getDoc(doc(as(PARENT_A), 'reportExtras', 'pupilA_s9_1')));
+});
+test('a parent reads an approved per-term card, and the head teacher records class positions', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'reportExtras', 'pupilA_s13_2'), { pupilId: 'pupilA', sessionId: 's13', termId: 's13_2', classId: 'c1', teacherUid: 'tch1', status: 'approved', behaviour: {} });
+  });
+  await assertSucceeds(getDoc(doc(as(PARENT_A), 'reportExtras', 'pupilA_s13_2')));
+  await assertFails(getDoc(doc(as(PARENT_B), 'reportExtras', 'pupilA_s13_2')));
+  await assertSucceeds(setDoc(doc(as(ADMIN), 'pupilResults', 'pupilA'), { pupilId: 'pupilA', standing: { s13_2: { position: 1, outOf: 20 } } }, { merge: true }));
+  await assertFails(setDoc(doc(as(PARENT_A), 'pupilResults', 'pupilA'), { standing: { s13_2: { position: 1, outOf: 1 } } }, { merge: true }));
+});
 test('a parent reads comments only once approved', async () => {
   await env.withSecurityRulesDisabled(async (c) => {
     await setDoc(doc(c.firestore(), 'reportExtras', 'pupilA_s11'), { pupilId: 'pupilA', sessionId: 's11', classId: 'c1', teacherUid: 'tch1', status: 'pending', behaviour: {} });

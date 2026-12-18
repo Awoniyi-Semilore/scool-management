@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query, where, type Unsubscribe } from 'firebase/firestore';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { Loading, Notice } from '../../components/ui';
 import { formatNaira, sumKobo } from '../../lib/money';
@@ -20,6 +20,11 @@ export default function AdminOverview() {
   const [payments, setPayments] = useState<ConfirmedPayment[] | null>(null);
   const [charges, setCharges] = useState<Charge[] | null>(null);
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
+  // Other things waiting for the head teacher. Each is only a count, shown with a link to the page that handles it.
+  const [unmatched, setUnmatched] = useState(0);
+  const [cards, setCards] = useState(0);
+  const [teacherAsks, setTeacherAsks] = useState(0);
+  const [signUps, setSignUps] = useState(0);
   const [actionNames, setActionNames] = useState<Record<string, { parentName?: string; pupilName?: string }>>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -34,8 +39,16 @@ export default function AdminOverview() {
       onSnapshot(query(collection(db, 'resultSheets'), where('status', '==', 'pending')), (s) => setPendingSheets(s.docs.map((d) => ({ id: d.id, ...d.data() }) as ResultSheet)), fail),
       onSnapshot(collection(db, 'payments'), (s) => setPayments(s.docs.map((d) => ({ id: d.id, ...d.data() }) as ConfirmedPayment)), fail),
       onSnapshot(collection(db, 'charges'), (s) => setCharges(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Charge)), fail),
-      onSnapshot(collection(db, 'auditEvents'), (s) => setEvents(s.docs.map((d) => ({ id: d.id, ...d.data() }) as AuditEvent).sort((a, b) => b.at - a.at).slice(0, 5)), fail),
+      onSnapshot(query(collection(db, 'auditEvents'), orderBy('at', 'desc'), limit(5)), (s) => setEvents(s.docs.map((d) => ({ id: d.id, ...d.data() }) as AuditEvent)), fail),
     ];
+    // These counts are extra; if one cannot be read (for example before new rules are published) the page still works.
+    const quiet = () => undefined;
+    unsubs.push(
+      onSnapshot(query(collection(db, 'paystackUnmatched'), where('status', '==', 'open')), (s) => setUnmatched(s.size), quiet),
+      onSnapshot(query(collection(db, 'reportExtras'), where('status', '==', 'pending')), (s) => setCards(s.size), quiet),
+      onSnapshot(query(collection(db, 'teacherRequests'), where('status', '==', 'pending')), (s) => setTeacherAsks(s.size), quiet),
+      onSnapshot(query(collection(db, 'users'), where('requestStatus', '==', 'pending')), (s) => setSignUps(s.size), quiet),
+    );
     return () => unsubs.forEach((u) => u());
   }, []);
 
@@ -66,7 +79,13 @@ export default function AdminOverview() {
   if (!firebaseConfigured) return <Notice kind="error">The portal is not ready yet. Contact the school administrator for help.</Notice>;
   if (error) return <Notice kind="error">{error}</Notice>;
 
-  const waiting = (pendingPayments?.length ?? 0) + (pendingLinks?.length ?? 0) + (pendingSheets?.length ?? 0);
+  const waiting = (pendingPayments?.length ?? 0) + (pendingLinks?.length ?? 0) + (pendingSheets?.length ?? 0) + unmatched + cards + teacherAsks + signUps;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const when = (at: number) => {
+    const d = new Date(at);
+    const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time}`;
+  };
 
   return (
     <div className="space-y-6">
@@ -99,6 +118,15 @@ export default function AdminOverview() {
               {(pendingLinks ?? []).slice(0, 3).map((r) => (
                 <Link key={r.id} to="/admin/approvals" className="todo"><div className="ico">+</div><div className="flex-1"><div className="t">Link {r.pupilFirstName} {r.pupilLastName} to a parent</div><div className="s">Parent request waiting</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>
               ))}
+              {unmatched > 0 && (
+                <Link to="/admin/verify" className="todo"><div className="ico">!</div><div className="flex-1"><div className="t">{plural(unmatched, 'bank transfer', 'bank transfers')} could not be matched to a student</div><div className="s">Money came into a school account; record it by hand</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>
+              )}
+              {cards > 0 && (
+                <Link to="/admin/report-review" className="todo"><div className="ico">✎</div><div className="flex-1"><div className="t">Review {plural(cards, 'report card', 'report cards')}</div><div className="s">Teacher comments and attendance</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>
+              )}
+              {teacherAsks + signUps > 0 && (
+                <Link to="/admin/approvals" className="todo"><div className="ico">+</div><div className="flex-1"><div className="t">{plural(teacherAsks + signUps, 'staff request', 'staff requests')} waiting</div><div className="s">{[signUps ? plural(signUps, 'sign-up', 'sign-ups') : '', teacherAsks ? plural(teacherAsks, 'teacher request', 'teacher requests') : ''].filter(Boolean).join(' and ')}</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>
+              )}
               {waiting === 0 && <p className="text-sm text-inkMuted">You’re all caught up. New payments, results and requests will appear here.</p>}
             </>
           )}
@@ -121,7 +149,7 @@ export default function AdminOverview() {
         {events === null ? <Loading /> : events.length === 0 ? <p className="text-sm text-inkMuted">Portal activity will appear here.</p> : (
           <ol className="space-y-2">
             {events.map((e) => (
-              <li key={e.id} className="text-sm"><span className="font-semibold">{new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span> · {describeAction(e, actionNames[e.id])}</li>
+              <li key={e.id} className="text-sm"><span className="font-semibold">{when(e.at)}</span> · {describeAction(e, actionNames[e.id])}</li>
             ))}
           </ol>
         )}
