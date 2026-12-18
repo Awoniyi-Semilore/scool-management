@@ -24,7 +24,7 @@ export interface SavedAccount {
 /** Whether a saved number takes real money. Numbers saved before this was recorded are judged by their test bank. */
 export function accountIsLive(a: { live?: unknown; bankSlug?: string | null; bankName?: string }): boolean {
   if (typeof a.live === 'boolean') return a.live;
-  return !/test/i.test(`${a.bankSlug ?? ''} ${a.bankName ?? ''}`);
+  return !/test|demo/i.test(`${a.bankSlug ?? ''} ${a.bankName ?? ''}`);
 }
 
 export async function createStudentAccount(args: {

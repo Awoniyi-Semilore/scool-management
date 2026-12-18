@@ -5,10 +5,10 @@ import { PageHeader, Loading, Notice, Empty, StatusBadge } from '../../component
 import { addCharge, applyClassFees, createPupil, createTeacher, saveClass, decideLinkRequest, revokeLink } from '../../services/data';
 import { LEVELS, className } from '../../lib/schoolLevels';
 import { OUTSTANDING_FEE } from '../../lib/feeNames';
-import { parseNairaToKobo } from '../../lib/money';
+import { formatNaira, parseNairaToKobo } from '../../lib/money';
 import { planPupilImport, type ImportPlan } from '../../lib/csvImport';
 import { accountIsLive, type LinkRequest, type ParentPupilLink, type Pupil, type SchoolClass, type Term } from '../../types';
-import { createStudentAccount, finishPaystackSetup, type SetupResult } from '../../services/paystack';
+import { createStudentAccount, demoAccount, demoPay, finishPaystackSetup, type SetupResult } from '../../services/paystack';
 import { SCHOOL } from '../../lib/schoolInfo';
 
 /** Gives a new student their own account number straight away. Before Paystack is set up this fails quietly. */
@@ -518,7 +518,67 @@ function StudentAccountsPanel({ pupils, className, phone, setPhone, onMessage, o
           <p className="mt-1 break-all text-inkMuted">Webhook URL for Paystack: {setup.webhookUrl}</p>
         </div>
       )}
+      {setup?.mode === 'test' && <DemoPanel pupils={pupils} onMessage={onMessage} />}
       <p className="mt-2 text-xs text-inkMuted">Download the list to print or send each family their child’s account number. The school’s number is used unless you change it. Paystack needs a phone number for each account; it does not have to be the student’s own.</p>
     </section>
+  );
+}
+
+/**
+ * Demo mode, shown only while the Paystack test key is in Vercel. Paystack may not switch on account numbers until
+ * the business is approved, so this gives a student a pretend number and records a pretend transfer the same way a
+ * real one is recorded, receipt and all. Pretend payments are named "Demo payment, not real money" on the receipt.
+ */
+function DemoPanel({ pupils, onMessage }: { pupils: Pupil[]; onMessage: (m: { kind: 'success' | 'error'; text: string }) => void }) {
+  const [pupilId, setPupilId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pupil = pupils.find((p) => p.id === pupilId) ?? null;
+  const sorted = [...pupils].sort((a, b) => a.lastName.localeCompare(b.lastName));
+
+  async function run(step: () => Promise<string>) {
+    setBusy(true);
+    try { onMessage({ kind: 'success', text: await step() }); }
+    catch (e) { onMessage({ kind: 'error', text: (e as Error).message }); }
+    finally { setBusy(false); }
+  }
+  const giveNumber = () => run(async () => {
+    const a = await demoAccount(pupilId);
+    return `${pupil?.firstName} now has the demo number ${a.accountNumber}. Parents linked to ${pupil?.firstName} see it on their Fees page, marked as a test number.`;
+  });
+  const pay = () => run(async () => {
+    const kobo = parseNairaToKobo(amount);
+    if (!kobo) throw new Error('Enter the amount in naira, for example 25000.');
+    const r = await demoPay(pupilId, kobo);
+    setAmount('');
+    return `${formatNaira(kobo)} recorded for ${pupil?.firstName} with receipt ${r.receiptNumber}. It shows in Review payments and under the parent’s Receipts.`;
+  });
+
+  return (
+    <div className="mt-4 rounded-xl border-2 border-dashed border-amber-500 p-3 text-sm">
+      <h3 className="font-semibold">Demo mode (test key only)</h3>
+      <p className="mt-1 text-inkMuted">Use this to show how it works before Paystack switches on account numbers. Give a student a pretend number, then pretend a parent paid into it. The receipt is issued straight away, just as with a real transfer, and says “Demo payment, not real money”. Use a test student, because the payment counts against that student’s fees. You can undo it later with Correct on the fee register.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <div>
+          <label className="label" htmlFor="demo-pupil">Student</label>
+          <select id="demo-pupil" className="field" value={pupilId} onChange={(e) => setPupilId(e.target.value)}>
+            <option value="">Choose a student</option>
+            {sorted.map((p) => <option key={p.id} value={p.id}>{p.lastName} {p.firstName}{p.paystackAccount ? ` · ${p.paystackAccount.accountNumber}` : ''}</option>)}
+          </select>
+        </div>
+        {pupil && !pupil.paystackAccount && (
+          <button className="btn-secondary" disabled={busy} onClick={giveNumber}>{busy ? 'Working…' : 'Give a demo number'}</button>
+        )}
+        {pupil?.paystackAccount && (
+          <>
+            <div>
+              <label className="label" htmlFor="demo-amount">Amount the parent sends (₦)</label>
+              <input id="demo-amount" className="field" inputMode="decimal" placeholder="25000" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </div>
+            <button className="btn-primary" disabled={busy || !amount.trim()} onClick={pay}>{busy ? 'Recording…' : 'Pretend a parent paid'}</button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

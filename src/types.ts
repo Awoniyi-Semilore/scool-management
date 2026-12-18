@@ -134,7 +134,7 @@ export interface PaystackAccount {
 /** Whether a student's number takes real money. Numbers saved before this was recorded are judged by their test bank. */
 export function accountIsLive(a: Pick<PaystackAccount, 'live' | 'bankSlug' | 'bankName'>): boolean {
   if (typeof a.live === 'boolean') return a.live;
-  return !/test/i.test(`${a.bankSlug ?? ''} ${a.bankName ?? ''}`);
+  return !/test|demo/i.test(`${a.bankSlug ?? ''} ${a.bankName ?? ''}`);
 }
 
 /** A transfer into a Paystack account that could not be matched to a student. Head teacher only. */

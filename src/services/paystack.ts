@@ -42,3 +42,13 @@ export interface SetupResult {
 export function finishPaystackSetup(): Promise<SetupResult> {
   return callApi<SetupResult>('/api/paystack-setup', {});
 }
+
+/** Demo mode, while Paystack has not switched on account numbers: a pretend number for a student. Test key only. */
+export function demoAccount(pupilId: string): Promise<PaystackAccount> {
+  return callApi<PaystackAccount>('/api/demo', { action: 'account', pupilId });
+}
+
+/** Demo mode: records a pretend transfer into the student's demo number and issues the receipt. Test key only. */
+export function demoPay(pupilId: string, amountKobo: number): Promise<{ receiptNumber: string }> {
+  return callApi<{ receiptNumber: string }>('/api/demo', { action: 'pay', pupilId, amountKobo });
+}
