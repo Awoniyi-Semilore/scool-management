@@ -20,6 +20,7 @@ import type { Statement } from '../lib/statement';
 import { gradeFor, subjectKey } from '../lib/results';
 import { checkApprovalMatchesClaim, validateAllocations } from '../lib/validation';
 import { computeChargeBalances, pupilTotals } from '../lib/ledger';
+import { receiptLines, termsCovered, type ReceiptStudent } from '../lib/receiptLines';
 
 const now = () => Date.now();
 
@@ -257,6 +258,9 @@ export async function confirmPayment(args: {
   const a = actor();
   const chargeIds = Array.from(new Set(args.allocations.map((x) => x.chargeId)));
   const isApplication = args.kind === 'advance_application';
+  const receiptContext = isApplication ? null : await loadReceiptContext([
+    ...args.allocations.map((x) => x.pupilId), ...(args.advancePupilId ? [args.advancePupilId] : []),
+  ]);
   return runTransaction(db, async (tx) => {
     // Digital receipts use their own series (TCS-000001...). Paper book numbers are plain digits, so they never clash.
     const counterRef = doc(db, 'counters', 'receipts');
@@ -350,10 +354,17 @@ export async function confirmPayment(args: {
       });
     }
     if (receiptNumber) {
+      const pupilIds = Array.from(new Set([...args.allocations.map((x) => x.pupilId), ...(advance > 0 && args.advancePupilId ? [args.advancePupilId] : [])]));
       tx.set(doc(db, 'receipts', receiptNumber), strip({
         id: receiptNumber, paymentId: payRef.id, payerUid: args.payerUid || null,
-        pupilIds: Array.from(new Set(args.allocations.map((x) => x.pupilId))),
+        pupilIds,
         amount: args.amount, issuedAt: now(), voided: false, replacesReceiptId: null,
+        // Everything the printed receipt needs, fixed at the moment the money was received.
+        ...(receiptContext ? receiptDetails({
+          context: receiptContext, pupilIds, allocations: args.allocations, advanceKobo: advance,
+          advancePupilId: args.advancePupilId ?? null, paidById, payerName: args.payerName,
+          paymentDate: args.paymentDate, bankReference: args.bankReference,
+        }) : {}),
       }));
     }
     if (creditRef && creditSnap) {
@@ -385,6 +396,62 @@ export async function confirmPayment(args: {
     }
     return payRef.id;
   });
+}
+
+/* ---------- what a printed receipt says ---------- */
+
+interface ReceiptContext {
+  pupils: Map<string, Pupil>;
+  classes: Map<string, SchoolClass>;
+  charges: (Charge & { paidKobo?: Kobo })[];
+}
+
+/** Reads the students, classes and fees a receipt describes. Null if any read fails: the payment still goes through. */
+async function loadReceiptContext(pupilIds: string[]): Promise<ReceiptContext | null> {
+  try {
+    const ids = Array.from(new Set(pupilIds));
+    const pupilSnaps = await Promise.all(ids.map((id) => getDoc(doc(db, 'pupils', id))));
+    const pupils = new Map(pupilSnaps.filter((s) => s.exists()).map((s) => [s.id, { id: s.id, ...s.data() } as Pupil]));
+    const classIds = Array.from(new Set([...pupils.values()].map((p) => p.classId).filter(Boolean)));
+    const classSnaps = await Promise.all(classIds.map((id) => getDoc(doc(db, 'classes', id))));
+    const classes = new Map(classSnaps.filter((s) => s.exists()).map((s) => [s.id, { id: s.id, ...s.data() } as SchoolClass]));
+    const chargeSnaps = await Promise.all(ids.map((id) => getDocs(query(collection(db, 'charges'), where('pupilId', '==', id)))));
+    const charges = chargeSnaps.flatMap((q) => q.docs.map((d) => ({ id: d.id, ...d.data() }) as Charge & { paidKobo?: Kobo }));
+    return { pupils, classes, charges };
+  } catch {
+    return null;
+  }
+}
+
+export function receiptDetails(a: {
+  context: ReceiptContext; pupilIds: string[]; allocations: Allocation[]; advanceKobo: Kobo; advancePupilId: string | null;
+  paidById: Map<string, Kobo>; payerName: string; paymentDate: string; bankReference: string;
+}) {
+  const { pupils, classes, charges } = a.context;
+  const name = (id: string) => { const p = pupils.get(id); return p ? `${p.firstName} ${p.lastName}` : 'Student'; };
+  const kindOf = new Map(charges.map((c) => [c.id, c.kind]));
+  // Paid so far on each fee once this payment is added: fresh counters for the fees it touches.
+  const paidAfter = new Map(charges.map((c) => [c.id, c.paidKobo ?? 0]));
+  for (const [id, paid] of a.paidById) paidAfter.set(id, paid);
+  for (const x of a.allocations) paidAfter.set(x.chargeId, (paidAfter.get(x.chargeId) ?? 0) + x.amount);
+  const confirmed: Allocation[] = charges.map((c) => ({ pupilId: c.pupilId, sessionId: c.sessionId, termId: c.termId, category: c.category, chargeId: c.id, amount: paidAfter.get(c.id) ?? 0 }));
+  const outstandingAfterKobo = computeChargeBalances(charges, confirmed, []).reduce((sum, b) => sum + b.outstanding, 0);
+  const students: ReceiptStudent[] = a.pupilIds.map((id) => {
+    const p = pupils.get(id);
+    return strip({ name: name(id), admissionNumber: p?.admissionNumber || undefined, className: p ? classes.get(p.classId)?.name : undefined });
+  });
+  return {
+    payerName: a.payerName,
+    paymentDate: a.paymentDate,
+    bankReference: a.bankReference || undefined,
+    students,
+    terms: termsCovered(a.allocations) || undefined,
+    lines: receiptLines({
+      allocations: a.allocations, advanceKobo: a.advanceKobo, advancePupilId: a.advancePupilId,
+      studentName: name, isOpeningBalance: (id) => kindOf.get(id) === 'opening_balance',
+    }),
+    outstandingAfterKobo,
+  };
 }
 
 export async function rejectSubmission(subId: string, reason: string): Promise<void> {

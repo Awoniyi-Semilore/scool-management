@@ -10,6 +10,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["server", "api"],
+  "include": ["server", "api", "src/lib/receiptLines.ts"],
   "exclude": ["server/**/*.test.ts"]
 }

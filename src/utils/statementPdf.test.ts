@@ -19,7 +19,7 @@ describe('statement PDF', () => {
     const text = Buffer.from(bytes).toString('latin1');
     expect(text).toContain('STMT-2026-000007');
     expect(text).toContain('Ada Okafor');
-    expect(text).toContain('N 25,000.00');
+    expect(text).toContain('Closing balance: N25,000.00');
     expect(text).toContain('TCS-000118');
   });
   it('builds a long statement across several pages without error', async () => {

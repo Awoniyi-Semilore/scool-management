@@ -8,8 +8,15 @@ export interface ReceiptData {
   date: string;                       // as shown on the receipt, e.g. 12 Oct 2026
   payerName: string;
   amountKobo: number;
-  lines: { label: string; amountKobo: number }[];   // "Being part/full payment for"
-  outstandingKobo: number | null;     // null when the school has not yet worked it out
+  lines: { label: string; amountKobo: number }[];   // "Being payment for"
+  /** What is still owed after this payment. Null for older receipts, which then leave it out. */
+  outstandingKobo: number | null;
+  students?: { name: string; admissionNumber?: string; className?: string }[];
+  /** The terms this payment covers, e.g. "First Term 2026/2027". */
+  terms?: string;
+  /** How the money came, e.g. "Bank transfer into Ada's school account". */
+  method?: string;
+  reference?: string;
 }
 
 const PURPLE: [number, number, number] = [91, 33, 182];
@@ -20,17 +27,62 @@ const PAGE_H = 210;
 const LEFT = 8;
 const RIGHT = PAGE_W - 8;
 
-/** Plain-text naira for the PDF (the built-in PDF font has no naira sign). */
+/** Naira with the naira sign, e.g. ₦30,000.00. Draw it with textWithNaira, not doc.text. */
 export function pdfNaira(kobo: number): string {
-  return `N ${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `₦${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** Reads the school logo from the app so it can be drawn into the PDF. Returns null if unavailable. */
+/**
+ * Writes text that may contain ₦. The PDF's built-in fonts have no naira sign, so each ₦ is
+ * written as an N and the two strokes are drawn across it.
+ */
+export function textWithNaira(doc: jsPDF, text: string, x: number, y: number, opts: { align?: 'left' | 'right' | 'center' } = {}): void {
+  const plain = text.replace(/₦/g, 'N');
+  const width = doc.getTextWidth(plain);
+  const start = opts.align === 'right' ? x - width : opts.align === 'center' ? x - width / 2 : x;
+  doc.text(plain, start, y);
+  if (!text.includes('₦')) return;
+  const sizeMm = doc.getFontSize() * 0.3528;
+  const cap = sizeMm * 0.72;
+  const nWidth = doc.getTextWidth('N');
+  const drawColor = doc.getDrawColor();
+  const lineWidth = doc.getLineWidth();
+  doc.setDrawColor(doc.getTextColor());
+  doc.setLineWidth(Math.max(0.12, sizeMm * 0.06));
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '₦') continue;
+    const left = start + doc.getTextWidth(plain.slice(0, i)) - 0.3;
+    const right = left + nWidth + 0.6;
+    doc.line(left, y - cap * 0.36, right, y - cap * 0.36);
+    doc.line(left, y - cap * 0.64, right, y - cap * 0.64);
+  }
+  doc.setDrawColor(drawColor);
+  doc.setLineWidth(lineWidth);
+}
+
+/**
+ * Reads the school logo from the app so it can be drawn into the PDF, shrunk to print size so
+ * each receipt stays small to download. Returns null if unavailable.
+ */
 export async function loadLogo(): Promise<string | null> {
   try {
     const res = await fetch('/logo.png');
     if (!res.ok) return null;
     const blob = await res.blob();
+    try {
+      const img = await createImageBitmap(blob);
+      const width = Math.min(360, img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = Math.round(img.height * (width / img.width));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/jpeg', 0.9);
+      }
+    } catch { /* fall back to the full-size picture */ }
     return await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result as string);
@@ -50,7 +102,7 @@ export async function loadLogo(): Promise<string | null> {
 export function buildReceiptPdf(d: ReceiptData, logo: string | null = null): Blob {
   const doc = new jsPDF({ unit: 'mm', format: 'a5', orientation: 'portrait' });
 
-  if (logo) doc.addImage(logo, 'PNG', LEFT, 6, 26, 14.6);
+  if (logo) doc.addImage(logo, logo.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', LEFT, 6, 26, 14.6);
 
   // Header: logo on the left, school details to its right, receipt number and date at the top right.
   const TEXT_LEFT = 40;
@@ -90,71 +142,90 @@ export function buildReceiptPdf(d: ReceiptData, logo: string | null = null): Blo
   doc.text('PAYMENT RECEIPT', LEFT + 34, 41.5, { align: 'center' });
 
   let y = 54;
+  const VALUE_X = 50;
   const label = (text: string) => {
     doc.setTextColor(...INK);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
+    doc.setFontSize(9.5);
     doc.text(text, LEFT, y);
   };
-  const ruled = () => { doc.setDrawColor(...PURPLE); doc.setLineWidth(0.2); doc.line(62, y + 1, RIGHT, y + 1); };
+  const ruled = (lines = 1) => { doc.setDrawColor(...PURPLE); doc.setLineWidth(0.2); doc.line(VALUE_X - 2, y + 1 + (lines - 1) * 4.3, RIGHT, y + 1 + (lines - 1) * 4.3); };
+  const value = (text: string, bold = true) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFontSize(9.5);
+    const wrapped: string[] = doc.splitTextToSize(text, RIGHT - VALUE_X);
+    wrapped.forEach((w, i) => textWithNaira(doc, w, VALUE_X, y + i * 4.3));
+    ruled(wrapped.length);
+    y += 5 + wrapped.length * 4.3;
+  };
 
-  label('Received with thanks from');
-  doc.setFont('helvetica', 'bold');
-  doc.text(d.payerName, 64, y);
-  ruled();
-  y += 9;
+  label('Received from');
+  value(d.payerName);
+
+  for (const [i, st] of (d.students ?? []).entries()) {
+    label(i === 0 ? ((d.students?.length ?? 0) > 1 ? 'Students' : 'Student') : '');
+    const extra = [st.admissionNumber && `Adm. no. ${st.admissionNumber}`, st.className].filter(Boolean).join(' · ');
+    value(extra ? `${st.name}  (${extra})` : st.name);
+  }
+
+  if (d.terms) { label('For'); value(d.terms, false); }
 
   label('The sum of');
-  const words = nairaInWordsFromKobo(d.amountKobo);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  const wrapped = doc.splitTextToSize(words, RIGHT - 64);
-  doc.text(wrapped, 64, y);
-  ruled();
-  y += 4 + wrapped.length * 4.5;
+  value(nairaInWordsFromKobo(d.amountKobo));
 
   label('Amount');
-  doc.setFont('helvetica', 'bold');
-  doc.text(pdfNaira(d.amountKobo), 64, y);
-  ruled();
-  y += 9;
+  value(pdfNaira(d.amountKobo));
 
-  label('Being part/full payment for');
-  y += 5;
-  doc.setFont('helvetica', 'normal');
+  if (d.method || d.reference) {
+    label('Paid by');
+    value([d.method, d.reference && `Ref. ${d.reference}`].filter(Boolean).join(' · '), false);
+  }
+
+  y += 1;
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
+  doc.setTextColor(...PURPLE);
+  doc.text('Being payment for', LEFT, y);
+  y += 6;
+  doc.setFontSize(9);
   for (const line of d.lines) {
-    if (y > PAGE_H - 34) { doc.addPage('a5', 'landscape'); y = 20; }
+    if (y > PAGE_H - 36) { doc.addPage('a5', 'portrait'); y = 20; }
     doc.setTextColor(...INK);
-    doc.text(line.label, LEFT + 4, y);
-    doc.setFont('helvetica', 'bold');
-    doc.text(pdfNaira(line.amountKobo), RIGHT, y, { align: 'right' });
     doc.setFont('helvetica', 'normal');
+    const wrapped: string[] = doc.splitTextToSize(line.label, RIGHT - LEFT - 34);
+    doc.text(wrapped, LEFT + 2, y);
+    doc.setFont('helvetica', 'bold');
+    textWithNaira(doc, pdfNaira(line.amountKobo), RIGHT, y, { align: 'right' });
+    y += (wrapped.length - 1) * 4;
     doc.setDrawColor(...PURPLE);
     doc.setLineWidth(0.15);
     doc.line(LEFT, y + 1.5, RIGHT, y + 1.5);
     y += 6;
   }
 
-  // Outstanding balance box and signature
-  const boxY = PAGE_H - 30;
-  doc.setDrawColor(...PURPLE);
-  doc.setLineWidth(0.3);
-  doc.rect(RIGHT - 80, boxY, 80, 9);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(...INK);
-  const owing = d.outstandingKobo === null ? 'not yet calculated' : pdfNaira(d.outstandingKobo);
-  doc.text(`Outstanding balance: ${owing}`, RIGHT - 78, boxY + 6);
+  // What is still owed, then the school's stamp and signature.
+  if (y > PAGE_H - 34) { doc.addPage('a5', 'portrait'); y = 20; }
+  const boxY = PAGE_H - 33;
+  if (d.outstandingKobo !== null) {
+    doc.setDrawColor(...PURPLE);
+    doc.setLineWidth(0.3);
+    doc.rect(RIGHT - 84, boxY, 84, 9);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...INK);
+    textWithNaira(doc, d.outstandingKobo === 0 ? 'All fees paid. Nothing is owed.' : `Still owed after this payment: ${pdfNaira(d.outstandingKobo)}`, RIGHT - 82, boxY + 6);
+  }
 
-  drawSchoolStamp(doc, LEFT + 19, PAGE_H - 20, 9);
+  drawSchoolStamp(doc, LEFT + 19, PAGE_H - 21, 9);
+  doc.setDrawColor(...INK);
+  doc.setLineWidth(0.2);
+  doc.line(RIGHT - 64, PAGE_H - 15, RIGHT, PAGE_H - 15);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.text(`For: ${SCHOOL.name}`, RIGHT, PAGE_H - 12, { align: 'right' });
-  doc.line(RIGHT - 70, PAGE_H - 16, RIGHT, PAGE_H - 16);
-  doc.setFontSize(7);
+  doc.setFontSize(8);
   doc.setTextColor(...MUTED);
-  doc.text('This receipt is issued only for a confirmed payment. Keep it for your records.', LEFT, PAGE_H - 8);
+  doc.text(`Bursar / Head Teacher, for ${SCHOOL.name}`, RIGHT, PAGE_H - 11.5, { align: 'right' });
+  doc.setFontSize(7);
+  doc.text('This receipt is issued only for money the school has received. Keep it for your records.', LEFT, PAGE_H - 6);
 
   return doc.output('blob');
 }

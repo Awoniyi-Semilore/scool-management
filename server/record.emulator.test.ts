@@ -24,6 +24,7 @@ run('recordPaystackPayment', () => {
     await fetch(`http://${host}/emulator/v1/projects/${process.env.GCLOUD_PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
     await db().doc('pupils/p1').set({ firstName: 'Ada', lastName: 'Obi', admissionNumber: 'TCS/001', classId: 'c1' });
     await db().doc('counters/receipts').set({ next: 7 });
+    await db().doc('classes/c1').set({ name: 'Primary 3' });
     const charge = (id: string, termId: string, amount: number, kind = 'fee') =>
       db().doc(`charges/${id}`).set({ pupilId: 'p1', sessionId: '2026-2027', termId, category: 'Tuition', description: 'Tuition', kind, amount, paidKobo: 0, createdAt: 1, createdBy: 'a', reason: null });
     await charge('t1', '2026-2027_1', 50_000_00);
@@ -36,7 +37,8 @@ run('recordPaystackPayment', () => {
     expect((await db().doc('charges/t1').get()).get('paidKobo')).toBe(50_000_00);
     expect((await db().doc('charges/t2').get()).get('paidKobo')).toBe(20_000_00);
     const receipt = (await db().doc('receipts/TCS-000007').get()).data();
-    expect(receipt).toMatchObject({ pupilId: 'p1', amount: 70_000_00, outstandingAfterKobo: 30_000_00, payerName: 'ADEBAYO OLU', paymentDate: '2026-12-17' });
+    expect(receipt).toMatchObject({ pupilId: 'p1', amount: 70_000_00, outstandingAfterKobo: 30_000_00, payerName: 'ADEBAYO OLU', paymentDate: '2026-12-17', terms: 'First Term 2026/2027, Second Term 2026/2027', bankReference: 'ref-1', students: [{ name: 'Ada Obi', admissionNumber: 'TCS/001', className: 'Primary 3' }] });
+    expect(receipt?.lines).toEqual([{ label: 'Tuition, First Term 2026/2027', amountKobo: 50_000_00 }, { label: 'Tuition, Second Term 2026/2027', amountKobo: 20_000_00 }]);
     expect((await db().doc('counters/receipts').get()).get('next')).toBe(8);
     expect((await db().doc(`childPayments/p1_${payId}`).get()).get('receiptNumber')).toBe('TCS-000007');
   });

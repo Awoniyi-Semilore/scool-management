@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { SCHOOL } from '../lib/schoolInfo';
-import { pdfNaira } from './receipt';
+import { pdfNaira, textWithNaira } from './receipt';
 import type { StatementRecord } from '../types';
 import { drawSchoolStamp } from './schoolStamp';
 
@@ -43,7 +43,7 @@ export function buildStatementPdf(s: StatementRecord): Blob {
   ];
   for (const [k, v] of info) {
     doc.setFont('helvetica', 'bold'); doc.text(k, L, y);
-    doc.setFont('helvetica', 'normal'); doc.text(v, L + 40, y);
+    doc.setFont('helvetica', 'normal'); textWithNaira(doc, v, L + 40, y);
     y += 6;
   }
   y += 4;
@@ -66,7 +66,7 @@ export function buildStatementPdf(s: StatementRecord): Blob {
 
   const opening = s.opening;
   doc.text('Opening balance', cols.desc, y);
-  doc.text(pdfNaira(opening), cols.bal, y, { align: 'right' });
+  textWithNaira(doc, pdfNaira(opening), cols.bal, y, { align: 'right' });
   y += 6;
 
   for (const l of s.lines) {
@@ -77,9 +77,9 @@ export function buildStatementPdf(s: StatementRecord): Blob {
     doc.text(l.txId.slice(0, 22), cols.tx, y);
     const desc = doc.splitTextToSize(l.description + (l.receiptNo ? `  (${l.receiptNo})` : ''), 72);
     doc.text(desc, cols.desc, y);
-    if (l.debit) doc.text(pdfNaira(l.debit), cols.debit, y, { align: 'right' });
-    if (l.credit) doc.text(pdfNaira(l.credit), cols.credit, y, { align: 'right' });
-    doc.text(pdfNaira(l.balance), cols.bal, y, { align: 'right' });
+    if (l.debit) textWithNaira(doc, pdfNaira(l.debit), cols.debit, y, { align: 'right' });
+    if (l.credit) textWithNaira(doc, pdfNaira(l.credit), cols.credit, y, { align: 'right' });
+    textWithNaira(doc, pdfNaira(l.balance), cols.bal, y, { align: 'right' });
     y += 5 + (desc.length - 1) * 4;
     if (l.note) {
       doc.setTextColor(...MUTED); doc.setFontSize(7.5);
@@ -93,8 +93,8 @@ export function buildStatementPdf(s: StatementRecord): Blob {
   y += 4;
   if (y > H - 40) { doc.addPage(); y = 20; }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
-  doc.text(`Totals for the period:  owed ${pdfNaira(s.debits)}   ·   paid ${pdfNaira(s.credits)}`, L, y); y += 6;
-  doc.text(`Closing balance: ${pdfNaira(s.closing)}`, L, y);
+  textWithNaira(doc, `Totals for the period:  owed ${pdfNaira(s.debits)}   ·   paid ${pdfNaira(s.credits)}`, L, y); y += 6;
+  textWithNaira(doc, `Closing balance: ${pdfNaira(s.closing)}`, L, y);
   y += 10;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...MUTED);
   doc.text('“Owed +” means the amount owed went up. “Paid −” means it went down.', L, y); y += 4;

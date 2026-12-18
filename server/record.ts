@@ -2,11 +2,13 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { allocatePayment, type ChargeLine } from './allocate.js';
 import { lagosDate, receiverAccountNumber, type PaystackTransaction } from './paystack.js';
+import { receiptLines, termsCovered } from '../src/lib/receiptLines.js';
 
 interface PupilDoc {
   firstName: string;
   lastName: string;
   admissionNumber?: string;
+  classId?: string;
 }
 
 /** Firestore document id for a Paystack reference. */
@@ -39,12 +41,12 @@ export async function recordPaystackPayment(store: Firestore, pupilId: string, t
     const at = Date.now();
     const payerName = (tx.authorization?.sender_name ?? '').trim() || 'Bank transfer';
     const paymentDate = lagosDate(tx.paid_at ?? tx.paidAt);
-    const lines = allocations.map((a) => {
-      const c = byId.get(a.chargeId);
-      const what = c?.kind === 'opening_balance' ? 'Balance brought forward' : a.category;
-      return { label: `${pupilName}: ${what}`, amountKobo: a.amount };
+    const lines = receiptLines({
+      allocations, advanceKobo, studentName: () => pupilName,
+      isOpeningBalance: (id) => byId.get(id)?.kind === 'opening_balance',
     });
-    if (advanceKobo > 0) lines.push({ label: `${pupilName}: advance for a later term (not yet applied)`, amountKobo: advanceKobo });
+    const className = pupil.classId ? ((await t.get(store.doc(`classes/${pupil.classId}`))).get('name') as string | undefined) : undefined;
+    const student = { name: pupilName, admissionNumber: pupil.admissionNumber || undefined, className: className || undefined };
 
     t.set(counterRef, { next: nextNo + 1 });
     t.set(payRef, {
@@ -65,6 +67,8 @@ export async function recordPaystackPayment(store: Firestore, pupilId: string, t
       id: receiptNumber, paymentId: payId, payerUid: null, pupilIds: [pupilId], pupilId, amount: tx.amount,
       issuedAt: at, voided: false, replacesReceiptId: null, source: 'paystack',
       payerName, pupilName, admissionNumber: pupil.admissionNumber ?? '', paymentDate, lines, outstandingAfterKobo,
+      students: [Object.fromEntries(Object.entries(student).filter(([, v]) => v !== undefined))],
+      ...(termsCovered(allocations) ? { terms: termsCovered(allocations) } : {}), bankReference: tx.reference,
     });
     t.set(store.doc(`childPayments/${pupilId}_${payId}`), {
       id: `${pupilId}_${payId}`, pupilId, paymentId: payId, kind: 'payment', payerName, paymentDate,

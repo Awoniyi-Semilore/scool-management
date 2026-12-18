@@ -4,6 +4,7 @@ import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { formatNaira, sumKobo } from '../../lib/money';
 import { pupilTotals } from '../../lib/ledger';
+import { downloadReceipt, receiptDataFor } from '../../utils/receiptData';
 import type { Charge, ConfirmedPayment, Pupil, Receipt, SchoolClass, Term, PaymentSubmission } from '../../types';
 
 export default function ReceiptsReports() {
@@ -15,6 +16,8 @@ export default function ReceiptsReports() {
   const [terms, setTerms] = useState<Term[] | null>(null);
   const [pending, setPending] = useState<PaymentSubmission[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -34,6 +37,16 @@ export default function ReceiptsReports() {
   if (!firebaseConfigured) return <Notice kind="error">The portal is not ready yet. Contact the school administrator for help.</Notice>;
   if (error) return <Notice kind="error">{error}</Notice>;
   const loading = !payments || !receipts || !charges || !pupils || !classes || !terms || !pending;
+
+  async function reprint(r: Receipt) {
+    const data = receiptDataFor(r, { payment: payments?.find((p) => p.id === r.paymentId), pupils, classes });
+    if (!data) return setMessage(`The payment for receipt ${r.id} could not be found.`);
+    setBusy(r.id);
+    setMessage(null);
+    try { await downloadReceipt(data); }
+    catch { setMessage('The receipt could not be made. Please try again.'); }
+    finally { setBusy(null); }
+  }
 
   // Confirmed collections only. Pending submissions are shown separately and never added here.
   const confirmedTotal = sumKobo((payments ?? []).map((p) => p.amount));
@@ -98,10 +111,18 @@ export default function ReceiptsReports() {
 
           <section className="mt-8">
             <h2 className="mb-2 text-lg font-semibold">Receipt register</h2>
+            {message && <div className="mb-3"><Notice kind="error">{message}</Notice></div>}
             {receipts!.length === 0 ? <Empty title="No receipts yet" hint="A receipt is issued after each payment is confirmed." /> : (
-              <div className="table-wrap"><table className="table w-full"><thead><tr><th>Receipt no.</th><th className="text-right">Amount</th><th>Issued</th><th>Status</th></tr></thead><tbody>
+              <div className="table-wrap"><table className="table w-full"><thead><tr><th>Receipt no.</th><th>For</th><th className="text-right">Amount</th><th>Issued</th><th>Status</th><th></th></tr></thead><tbody>
                 {[...receipts!].sort((a, b) => b.issuedAt - a.issuedAt).map((r) => (
-                  <tr key={r.id}><td className="font-mono text-xs">{r.id}</td><td className="text-right">{formatNaira(r.amount)}</td><td>{new Date(r.issuedAt).toLocaleString('en-NG')}</td><td>{r.voided ? 'Voided' : 'Valid'}</td></tr>
+                  <tr key={r.id}>
+                    <td className="font-mono text-xs">{r.id}</td>
+                    <td>{r.students?.map((x) => x.name).join(', ') || r.pupilName || (r.pupilIds ?? []).map((id) => { const p = pupils!.find((x) => x.id === id); return p ? `${p.firstName} ${p.lastName}` : null; }).filter(Boolean).join(', ')}</td>
+                    <td className="text-right">{formatNaira(r.amount)}</td>
+                    <td>{new Date(r.issuedAt).toLocaleString('en-NG')}</td>
+                    <td>{r.voided ? 'Voided' : 'Valid'}</td>
+                    <td className="text-right"><button className="btn-secondary px-3 py-1" disabled={busy === r.id} onClick={() => reprint(r)}>{busy === r.id ? 'Preparing…' : 'Download'}</button></td>
+                  </tr>
                 ))}
               </tbody></table></div>
             )}

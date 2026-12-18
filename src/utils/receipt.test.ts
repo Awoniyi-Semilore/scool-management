@@ -28,9 +28,20 @@ describe('receipt PDF', () => {
   });
   it('shows the outstanding balance when known', async () => {
     const text = Buffer.from(await buildReceiptPdf({ ...base, outstandingKobo: 500_000 }).arrayBuffer()).toString('latin1');
-    expect(text).toContain('N 5,000.00');
+    expect(text).toContain('Still owed after this payment: N5,000.00');
   });
-  it('formats naira without the naira sign (the PDF font cannot draw it)', () => {
-    expect(pdfNaira(3_000_000)).toBe('N 30,000.00');
+  it('says plainly when nothing is owed, and leaves the box out when unknown', async () => {
+    expect(Buffer.from(await buildReceiptPdf(base).arrayBuffer()).toString('latin1')).toContain('All fees paid');
+    expect(Buffer.from(await buildReceiptPdf({ ...base, outstandingKobo: null }).arrayBuffer()).toString('latin1')).not.toContain('Still owed');
+  });
+  it('shows the student, class and term', async () => {
+    const text = Buffer.from(await buildReceiptPdf({
+      ...base, students: [{ name: 'Ada Okafor', admissionNumber: 'TCS/001', className: 'Primary 3' }], terms: 'First Term 2026/2027',
+    }).arrayBuffer()).toString('latin1');
+    expect(text).toContain('Ada Okafor  \\(Adm. no. TCS/001 · Primary 3\\)');
+    expect(text).toContain('First Term 2026/2027');
+  });
+  it('formats naira with the naira sign', () => {
+    expect(pdfNaira(3_000_000)).toBe('₦30,000.00');
   });
 });

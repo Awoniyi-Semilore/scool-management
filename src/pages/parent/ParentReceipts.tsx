@@ -4,7 +4,7 @@ import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase
 import { db, auth, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { formatNaira } from '../../lib/money';
-import { buildReceiptPdf, loadLogo } from '../../utils/receipt';
+import { downloadReceipt, receiptDataFor } from '../../utils/receiptData';
 import type { ConfirmedPayment, Pupil, Receipt } from '../../types';
 
 export default function ParentReceipts() {
@@ -48,59 +48,15 @@ export default function ParentReceipts() {
     : [...new Map([...receipts, ...Object.values(childReceipts).flat()].map((r) => [r.id, r])).values()];
 
   async function download(r: Receipt) {
-    if (r.source === 'paystack' && r.lines) return downloadStored(r);
-    const pay = payments?.find((p) => p.id === r.paymentId);
-    if (!pay) return setMessage({ kind: 'error', text: 'The payment record for this receipt could not be found.' });
+    const data = receiptDataFor(r, { payment: payments?.find((p) => p.id === r.paymentId), pupils });
+    if (!data) return setMessage({ kind: 'error', text: 'The payment record for this receipt could not be found.' });
     setBusy(r.id);
     setMessage(null);
     try {
-      const logo = await loadLogo();
-      const lines = pay.allocations.map((a) => {
-        const p = pupils?.find((x) => x.id === a.pupilId);
-        const who = p ? `${p.firstName} ${p.lastName}` : 'Pupil';
-        return { label: `${who}: ${a.category}`, amountKobo: a.amount };
-      });
-      const issued = new Date(r.issuedAt);
-      const blob = buildReceiptPdf({
-        receiptNumber: r.id,
-        date: issued.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        payerName: pay.payerName,
-        amountKobo: pay.amount,
-        lines: pay.advanceKobo ? [...lines, { label: 'Advance payment for next term (not yet applied)', amountKobo: pay.advanceKobo }] : lines,
-        outstandingKobo: null,
-      }, logo);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `${r.id}.pdf`; a.click();
-      URL.revokeObjectURL(url);
+      await downloadReceipt(data);
       setMessage({ kind: 'success', text: 'Receipt downloaded.' });
     } catch {
-      setMessage({ kind: 'error', text: 'The receipt could not be generated. Please try again.' });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function downloadStored(r: Receipt) {
-    setBusy(r.id);
-    setMessage(null);
-    try {
-      const logo = await loadLogo();
-      const blob = buildReceiptPdf({
-        receiptNumber: r.id,
-        date: new Date(r.issuedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        payerName: r.payerName ?? 'Bank transfer',
-        amountKobo: r.amount,
-        lines: r.lines ?? [],
-        outstandingKobo: r.outstandingAfterKobo ?? null,
-      }, logo);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `${r.id}.pdf`; a.click();
-      URL.revokeObjectURL(url);
-      setMessage({ kind: 'success', text: 'Receipt downloaded.' });
-    } catch {
-      setMessage({ kind: 'error', text: 'The receipt could not be generated. Please try again.' });
+      setMessage({ kind: 'error', text: 'The receipt could not be made. Please try again.' });
     } finally {
       setBusy(null);
     }

@@ -329,7 +329,7 @@ export interface Receipt {
   issuedAt: number;
   voided: boolean;
   replacesReceiptId: string | null;
-  /** Receipts for transfers into a student's Paystack account carry everything needed to print them. */
+  /** Receipts carry everything needed to print them (receipts from before Dec 2026 may not). */
   source?: 'paystack';
   pupilId?: string;
   payerName?: string;
@@ -338,6 +338,10 @@ export interface Receipt {
   paymentDate?: string;
   lines?: { label: string; amountKobo: Kobo }[];
   outstandingAfterKobo?: Kobo;
+  /** Students, class and terms as they stood when the money came in. Older receipts lack these. */
+  students?: { name: string; admissionNumber?: string; className?: string }[];
+  terms?: string;
+  bankReference?: string;
 }
 
 export interface AuditEvent {
