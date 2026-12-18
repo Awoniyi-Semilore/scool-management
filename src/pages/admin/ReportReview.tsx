@@ -69,7 +69,7 @@ export default function ReportReview() {
 
   async function saveEdit() {
     if (!openCard) return;
-    if (!window.confirm(`Save your changes to ${open?.firstName} ${open?.lastName}'s card? The change is recorded with the old comments in Actions.`)) return;
+    if (!window.confirm(`Save your changes to ${open?.firstName} ${open?.lastName}'s card? The change is recorded with the old comments in the activity log.`)) return;
     if (!window.confirm('Please confirm once more. The parent will see the changed card.')) return;
     setBusy(true); setMsg(null);
     try {
@@ -90,7 +90,7 @@ export default function ReportReview() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Review report cards" subtitle="Choose a class, then open a pupil’s card to review it as the parent will see it." />
+      <PageHeader title="Approve report cards" subtitle="Choose a class, then open a student’s card to review it as the parent will see it." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
       {!sessionId && <Notice kind="info">There is no active session or term. Set one in Settings before reviewing report cards.</Notice>}
 
@@ -101,7 +101,7 @@ export default function ReportReview() {
         ))}
       </div>
 
-      {classPupils.length === 0 ? <Empty title="No pupils in this class" hint="Choose another class or add pupils to this class." /> : (
+      {classPupils.length === 0 ? <Empty title="No students in this class" hint="Choose another class or add students to this class." /> : (
         <div className="card overflow-x-auto p-0">
           <table className="table w-full">
             <thead><tr><th>Child</th><th>Admission no.</th><th>Card</th><th></th></tr></thead>
@@ -128,7 +128,7 @@ export default function ReportReview() {
           )}
 
           {!openCard ? (
-            <Notice kind="info">The teacher has not submitted report card comments for this pupil yet.</Notice>
+            <Notice kind="info">The teacher has not submitted report card comments for this student yet.</Notice>
           ) : editing ? (
             <div className="card space-y-4">
               <h2 className="text-lg font-semibold">Edit the card</h2>

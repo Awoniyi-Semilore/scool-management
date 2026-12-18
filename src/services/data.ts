@@ -116,7 +116,7 @@ export async function createPupil(input: { admissionNumber: string; firstName: s
     createdAt: now(),
   }));
   await setDoc(doc(db, 'classRosters', input.classId), { classId: input.classId, pupils: arrayUnion({ id: ref.id, name: `${input.firstName.trim()} ${input.lastName.trim()}`, admissionNumber: adm }) }, { merge: true });
-  await audit('pupil.create', ref.id, `Created pupil ${adm}`);
+  await audit('pupil.create', ref.id, `Created student ${adm}`);
   return ref.id;
 }
 
@@ -129,16 +129,16 @@ export async function addCharge(input: {
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new Error('Amount must be greater than zero.');
   const a = actor();
   const pupilSnap = await getDoc(doc(db, 'pupils', input.pupilId));
-  if (!pupilSnap.exists()) throw new Error('The selected pupil could not be found.');
+  if (!pupilSnap.exists()) throw new Error('The selected student could not be found.');
   const pupil = pupilSnap.data() as Pupil;
   const pupilName = `${pupil.firstName} ${pupil.lastName}`.trim();
-  if (!pupilName) throw new Error('The selected pupil does not have a name.');
+  if (!pupilName) throw new Error('The selected student does not have a name.');
   const ref = await addDoc(col.charges(), strip<Omit<Charge, 'id'>>({
     pupilId: input.pupilId, sessionId: input.sessionId, termId: input.termId, category: input.category,
     kind: input.kind, amount: input.amount, description: input.description.trim() || input.kind,
     createdBy: a.uid, createdAt: now(), reason: input.reason, paidKobo: 0,
   }));
-  await audit(`charge.${input.kind}`, ref.id, `${input.kind} ${formatNaira(input.amount)} for pupil ${pupilName}`);
+  await audit(`charge.${input.kind}`, ref.id, `${input.kind} ${formatNaira(input.amount)} for student ${pupilName}`);
 }
 
 /* ---------- admin: parent-pupil links ---------- */
@@ -149,18 +149,18 @@ export async function decideLinkRequest(req: LinkRequest, decision: 'approved' |
   const pupilId = opts.pupilId ?? '';
   let linkDetails = '';
   if (decision === 'approved') {
-    if (!pupilId) throw new Error('Choose or create the pupil before approving.');
+    if (!pupilId) throw new Error('Choose or create the student before approving.');
     const [parentSnap, pupilSnap] = await Promise.all([
       getDoc(doc(db, 'users', req.parentUid)),
       getDoc(doc(db, 'pupils', pupilId)),
     ]);
-    if (!pupilSnap.exists()) throw new Error('The selected pupil could not be found.');
+    if (!pupilSnap.exists()) throw new Error('The selected student could not be found.');
     const parent = parentSnap.data() as UserProfile | undefined;
     const pupil = pupilSnap.data() as Pupil;
     const parentName = parent?.displayName?.trim() || parent?.email || req.parentEmail;
     const pupilName = `${pupil.firstName} ${pupil.lastName}`.trim();
-    if (!pupilName) throw new Error('The selected pupil does not have a name.');
-    linkDetails = `Linked parent ${parentName} to pupil ${pupilName}`;
+    if (!pupilName) throw new Error('The selected student does not have a name.');
+    linkDetails = `Linked parent ${parentName} to student ${pupilName}`;
   }
   await runTransaction(db, async (tx) => {
     const reqRef = doc(db, 'linkRequests', req.id);
@@ -305,7 +305,7 @@ export async function confirmPayment(args: {
       const pupilIds = Array.from(new Set(args.allocations.map((x) => x.pupilId)));
       const linkSnaps = await Promise.all(pupilIds.map((pid) => tx.get(doc(db, 'parentLinks', `${args.payerUid}_${pid}`))));
       if (linkSnaps.some((s) => !s.exists() || s.data().status !== 'approved')) {
-        throw new Error('The parent is no longer linked to one of these pupils. Reject this claim.');
+        throw new Error('The parent is no longer linked to one of these students. Reject this claim.');
       }
     }
 
@@ -609,8 +609,8 @@ export async function createTeacherRequest(teacher: Teacher, req:
     if (!subject) throw new Error('Type the name of the subject.');
     await setDoc(ref, { ...base, kind: 'subject', subject, pupil: null } satisfies TeacherRequest);
   } else {
-    if (!req.firstName.trim() || !req.lastName.trim()) throw new Error('Enter the pupil’s first and last name.');
-    if (!teacher.classIds.includes(req.classId)) throw new Error('You can only add a pupil to one of your own classes.');
+    if (!req.firstName.trim() || !req.lastName.trim()) throw new Error('Enter the student’s first and last name.');
+    if (!teacher.classIds.includes(req.classId)) throw new Error('You can only add a student to one of your own classes.');
     const pupil = { firstName: req.firstName.trim(), lastName: req.lastName.trim(), admissionNumber: req.admissionNumber.trim().toUpperCase(), classId: req.classId };
     await setDoc(ref, { ...base, kind: 'pupil', subject: null, pupil } satisfies TeacherRequest);
   }

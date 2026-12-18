@@ -138,7 +138,7 @@ export default function TeacherResults() {
       {myClasses.length === 0 || mySubjects.length === 0 ? (
         <Empty title="No results to enter yet" hint="You need an assigned class and subject. Ask the Head Teacher or send a request from My home." />
       ) : roster === undefined ? <Loading /> : roster === null || rows.length === 0 ? (
-        <Empty title="No pupils in this class yet" hint="Pupils will appear here after they are added to the class." />
+        <Empty title="No students in this class yet" hint="Students will appear here after they are added to the class." />
       ) : (
         <>
           {locked && <Notice kind="info">This results sheet is under review. You can edit it after the Head Teacher approves or returns it.</Notice>}

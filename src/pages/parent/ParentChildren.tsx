@@ -35,7 +35,7 @@ export default function ParentChildren() {
 
   return (
     <>
-      <PageHeader title="My Children" subtitle="Children the school has linked to your account." />
+      <PageHeader title="My children" subtitle="Children the school has linked to your account." />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
       {links === null || pupils === null ? <Loading /> : myPupils.length === 0 ? (
         <Empty title="No children linked yet" hint="Use the form below to ask the school to link a child to your account. The child will appear here after your request is approved." />

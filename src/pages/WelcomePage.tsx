@@ -65,7 +65,7 @@ export default function WelcomePage() {
           </div>
           <div className="space-y-5 text-inkMuted">
             <p>In September 2011, the journey began as <strong className="text-ink">Treasured Seeds Childcare</strong>, caring for two babies at No. 29 Ajiboye Street, Alapere, Ketu.</p>
-            <p>In September 2015, that vision grew into <strong className="text-ink">Treasure Corner Schools</strong>, welcoming 20 pupils at No. 22 Oyarinu Street, Alapere. Our purpose remains the same: quality education at an affordable fee in a conducive learning environment.</p>
+            <p>In September 2015, that vision grew into <strong className="text-ink">Treasure Corner Schools</strong>, welcoming 20 students at No. 22 Oyarinu Street, Alapere. Our purpose remains the same: quality education at an affordable fee in a conducive learning environment.</p>
             <p>Under the leadership of Proprietress Mrs Bola Adeniyi, our management and teaching team work to support each child’s academic, physical, social, spiritual and intellectual growth.</p>
           </div>
         </div>

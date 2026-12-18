@@ -13,7 +13,7 @@ const rec: StatementRecord = {
 };
 
 describe('statement PDF', () => {
-  it('is a PDF that carries the statement number, pupil and closing balance', async () => {
+  it('is a PDF that carries the statement number, student and closing balance', async () => {
     const bytes = new Uint8Array(await buildStatementPdf(rec).arrayBuffer());
     expect(String.fromCharCode(...bytes.slice(0, 5))).toBe('%PDF-');
     const text = Buffer.from(bytes).toString('latin1');

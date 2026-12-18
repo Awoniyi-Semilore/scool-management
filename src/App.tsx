@@ -35,33 +35,33 @@ const TEACHER_NAV = [
   { to: '/teacher', label: 'My home' },
   { to: '/teacher/results', label: 'Enter results' },
   { to: '/teacher/comments', label: 'Report card comments' },
-  { to: '/teacher/actions', label: 'Actions' },
+  { to: '/teacher/actions', label: 'My activity' },
 ];
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Overview' },
-  { to: '/admin/register', label: 'Fee Register' },
-  { to: '/admin/verify', label: 'Review payments' },
-  { to: '/admin/pupils', label: 'Pupils' },
-  { to: '/admin/classes', label: 'Classes' },
-  { to: '/admin/reports', label: 'Receipts and reports' },
-  { to: '/admin/results', label: 'Review results' },
-  { to: '/admin/statements', label: 'Statements' },
-  { to: '/admin/report-review', label: 'Report review' },
-  { to: '/admin/teachers', label: 'Teachers' },
-  { to: '/admin/approvals', label: 'Approvals' },
-  { to: '/admin/actions', label: 'Actions' },
-  { to: '/admin/settings', label: 'Settings' },
+  { to: '/admin/register', label: 'Fee register', group: 'Fees and payments' },
+  { to: '/admin/verify', label: 'Review payments', group: 'Fees and payments' },
+  { to: '/admin/reports', label: 'Receipts and totals', group: 'Fees and payments' },
+  { to: '/admin/statements', label: 'Statements', group: 'Fees and payments' },
+  { to: '/admin/pupils', label: 'Students', group: 'Students and staff' },
+  { to: '/admin/classes', label: 'Classes', group: 'Students and staff' },
+  { to: '/admin/teachers', label: 'Teachers', group: 'Students and staff' },
+  { to: '/admin/results', label: 'Approve results', group: 'Results' },
+  { to: '/admin/report-review', label: 'Approve report cards', group: 'Results' },
+  { to: '/admin/approvals', label: 'Requests', group: 'School' },
+  { to: '/admin/actions', label: 'Activity log', group: 'School' },
+  { to: '/admin/settings', label: 'Settings', group: 'School' },
 ];
 
 const PARENT_NAV = [
-  { to: '/parent', label: 'My Children' },
+  { to: '/parent', label: 'My children' },
   { to: '/parent/fees', label: 'Fees and balances' },
   { to: '/parent/submit', label: 'Make a payment' },
   { to: '/parent/receipts', label: 'Receipts' },
   { to: '/parent/statements', label: 'Statements' },
   { to: '/parent/report', label: 'Report cards' },
-  { to: '/parent/actions', label: 'Actions' },
+  { to: '/parent/actions', label: 'My activity' },
   { to: '/parent/account', label: 'My account' },
 ];
 
@@ -103,7 +103,7 @@ export default function App() {
         <Route path="/admin/settings" element={<AdminSettings />} />
         <Route path="/admin/results" element={<ReviewResultsPage />} />
         <Route path="/admin/statements" element={<AdminStatementsPage />} />
-        <Route path="/admin/report" element={<ReportReviewPage />} />
+        <Route path="/admin/report" element={<Navigate to="/admin/report-review" replace />} />
         <Route path="/admin/report-review" element={<ReportReviewPage />} />
         <Route path="/admin/teachers" element={<TeachersPage />} />
         <Route path="/admin/approvals" element={<ApprovalsPage />} />

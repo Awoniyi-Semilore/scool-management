@@ -75,12 +75,12 @@ export default function GlobalSearch() {
   return (
     <div className="relative w-full max-w-sm">
       <label htmlFor="global-search" className="sr-only">Search the portal</label>
-      <input id="global-search" type="search" className="field py-2" placeholder="Search a pupil, payment ID, receipt or statement"
+      <input id="global-search" type="search" className="field py-2" placeholder="Search a student, payment ID, receipt or statement"
         value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
       {(q.trim().length >= 2) && (
         <div role="listbox" aria-label="Search results" className="absolute left-0 right-0 z-40 mt-1 max-h-80 overflow-auto rounded-xl border border-line bg-surface p-2 shadow-lg">
           {note && <p className="p-2 text-sm text-inkMuted">{note}</p>}
-          {!note && hits.length === 0 && <p className="p-2 text-sm text-inkMuted">No matches. Try the pupil’s full name, admission number, or the exact payment, receipt or statement number.</p>}
+          {!note && hits.length === 0 && <p className="p-2 text-sm text-inkMuted">No matches. Try the student’s full name, admission number, or the exact payment, receipt or statement number.</p>}
           {hits.map((h, i) => (
             <button key={i} type="button" className="block w-full rounded-lg p-2 text-left hover:bg-brand-50"
               onClick={() => { setQ(''); nav(h.to); }}>

@@ -46,8 +46,8 @@ export default function ActionsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Actions" subtitle={role === 'admin' ? 'See who did what in the portal and when.' : 'Review the actions you have taken in the portal.'} />
-      <input className="field max-w-md" placeholder="Search by action, person or pupil" aria-label="Search actions" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <PageHeader title={role === 'admin' ? 'Activity log' : 'My activity'} subtitle={role === 'admin' ? 'See who did what in the portal and when.' : 'Review the actions you have taken in the portal.'} />
+      <input className="field max-w-md" placeholder="Search by action, person or student" aria-label="Search actions" value={filter} onChange={(e) => setFilter(e.target.value)} />
       {shown.length === 0 ? (
         <Empty title="No actions found" hint={filter.trim() ? 'Try a different search.' : 'Portal activity will appear here.'} />
       ) : (

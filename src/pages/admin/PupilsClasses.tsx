@@ -40,7 +40,7 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
 
   return (
     <>
-      <PageHeader title={mode === 'pupils' ? 'Pupils' : 'Classes'} subtitle={mode === 'pupils' ? 'Add pupils individually or import them from a CSV file. Admission numbers are optional.' : 'Create classes by level, with an optional arm such as Gold or Science. Manage teachers on the Teachers page.'} />
+      <PageHeader title={mode === 'pupils' ? 'Students' : 'Classes'} subtitle={mode === 'pupils' ? 'Add students individually or import them from a CSV file. Admission numbers are optional.' : 'Create classes by level, with an optional arm such as Gold or Science. Manage teachers on the Teachers page.'} />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -58,9 +58,9 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
 
       {mode === 'pupils' && (
       <section className="mt-8">
-        <h2 className="mb-3 text-lg font-semibold">Pupils</h2>
+        <h2 className="mb-3 text-lg font-semibold">Students</h2>
         {pupils === null ? <Loading /> : pupils.length === 0 ? (
-          <Empty title="No pupils yet" hint="Add a pupil above, import a list, or approve a parent’s request to link a child." />
+          <Empty title="No students yet" hint="Add a student above, import a list, or approve a parent’s request to link a child." />
         ) : (
           <div className="table-wrap">
             <table className="table w-full">
@@ -92,7 +92,7 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
                           <span key={l.id} className="mr-2 inline-flex items-center gap-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">
                             Guardian linked
                             <button className="underline" onClick={async () => {
-                              if (!window.confirm('Revoke this parent\'s access to this pupil?')) return;
+                              if (!window.confirm('Revoke this parent\'s access to this student?')) return;
                               try { await revokeLink(l.id); setMessage({ kind: 'success', text: 'Access revoked.' }); }
                               catch (e) { setMessage({ kind: 'error', text: (e as Error).message }); }
                             }}>Revoke</button>
@@ -116,7 +116,7 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
           ) : (
             <div className="overflow-x-auto">
               <table className="table w-full">
-                <thead><tr><th>Class</th><th>Pupils</th></tr></thead>
+                <thead><tr><th>Class</th><th>Students</th></tr></thead>
                 <tbody>
                   {[...classes].sort((a, b) => a.name.localeCompare(b.name)).map((c) => (
                     <tr key={c.id}><td className="font-medium">{c.name}</td><td>{(pupils ?? []).filter((p) => p.classId === c.id).length}</td></tr>
@@ -215,7 +215,7 @@ function PupilForm({ classes, activeTerm, onMessage }: { classes: SchoolClass[];
       }
       setForm({ admissionNumber: '', firstName: '', lastName: '', classId: '' });
       setOutstandingText(''); setOutstandingNote('');
-      onMessage({ kind: 'success', text: outstanding > 0 ? 'Pupil added with outstanding fee.' : 'Pupil added.' });
+      onMessage({ kind: 'success', text: outstanding > 0 ? 'Student added with outstanding fee.' : 'Student added.' });
     } catch (err) {
       onMessage({ kind: 'error', text: (err as Error).message });
     } finally {
@@ -224,7 +224,7 @@ function PupilForm({ classes, activeTerm, onMessage }: { classes: SchoolClass[];
   }
   return (
     <form className="card space-y-3" onSubmit={submit}>
-      <h2 className="font-semibold">Add a pupil</h2>
+      <h2 className="font-semibold">Add a student</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className="label" htmlFor="adm">Admission number</label><input id="adm" className="field" value={form.admissionNumber} onChange={(e) => setForm({ ...form, admissionNumber: e.target.value })} /></div>
         <div><label className="label" htmlFor="pcls">Class</label>
@@ -240,7 +240,7 @@ function PupilForm({ classes, activeTerm, onMessage }: { classes: SchoolClass[];
         <div><label className="label" htmlFor="outstNote">Reason for the outstanding fee (optional)</label><input id="outstNote" className="field" placeholder="e.g. unpaid tuition from last term" value={outstandingNote} onChange={(e) => setOutstandingNote(e.target.value)} /></div>
       </div>
       {activeTerm ? <p className="text-xs text-inkMuted">Outstanding fee is recorded against the active term: {activeTerm.name}.</p> : <p className="text-xs text-inkMuted">No active term yet. Set one in Settings before adding an outstanding fee.</p>}
-      <button className="btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add pupil'}</button>
+      <button className="btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add student'}</button>
     </form>
   );
 }
@@ -258,10 +258,10 @@ export function RequestCard({ req, pupils, classes, className, onMessage }: {
   const matches = pupils.filter((p) => p.admissionNumber === req.admissionNumber.trim().toUpperCase() || (p.lastName.toLowerCase() === req.pupilLastName.toLowerCase() && p.firstName.toLowerCase() === req.pupilFirstName.toLowerCase()));
 
   async function approveExisting() {
-    if (!pupilId) return onMessage({ kind: 'error', text: 'Choose the pupil to link.' });
-    if (!window.confirm('Link this parent to the selected pupil?')) return;
+    if (!pupilId) return onMessage({ kind: 'error', text: 'Choose the student to link.' });
+    if (!window.confirm('Link this parent to the selected student?')) return;
     setBusy(true);
-    try { await decideLinkRequest(req, 'approved', { pupilId }); onMessage({ kind: 'success', text: 'Parent linked to pupil.' }); }
+    try { await decideLinkRequest(req, 'approved', { pupilId }); onMessage({ kind: 'success', text: 'Parent linked to student.' }); }
     catch (e) { onMessage({ kind: 'error', text: (e as Error).message }); }
     finally { setBusy(false); }
   }
@@ -269,10 +269,10 @@ export function RequestCard({ req, pupils, classes, className, onMessage }: {
   async function createAndLink() {
     setBusy(true);
     try {
-      if (!newClassId) throw new Error('Choose the class for this new pupil.');
+      if (!newClassId) throw new Error('Choose the class for this new student.');
       const newId = await createPupil({ admissionNumber: req.admissionNumber, firstName: req.pupilFirstName, lastName: req.pupilLastName, classId: newClassId });
       await decideLinkRequest(req, 'approved', { pupilId: newId });
-      onMessage({ kind: 'success', text: 'New pupil created and linked.' });
+      onMessage({ kind: 'success', text: 'New student created and linked.' });
     } catch (e) { onMessage({ kind: 'error', text: (e as Error).message }); }
     finally { setBusy(false); }
   }
@@ -294,24 +294,24 @@ export function RequestCard({ req, pupils, classes, className, onMessage }: {
         <StatusBadge status={req.status} />
       </div>
       {matches.length > 0 && (
-        <div className="mt-3"><Notice kind="info">We found a pupil with similar details: {matches.map((m) => `${m.firstName} ${m.lastName}${m.admissionNumber ? ` (${m.admissionNumber})` : ''}`).join('; ')}. Check that this is not the same child before continuing.</Notice></div>
+        <div className="mt-3"><Notice kind="info">We found a student with similar details: {matches.map((m) => `${m.firstName} ${m.lastName}${m.admissionNumber ? ` (${m.admissionNumber})` : ''}`).join('; ')}. Check that this is not the same child before continuing.</Notice></div>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button className={mode === 'existing' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMode('existing')}>Link existing pupil</button>
-        <button className={mode === 'new' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMode('new')}>Create new pupil</button>
+        <button className={mode === 'existing' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMode('existing')}>Link existing student</button>
+        <button className={mode === 'new' ? 'btn-primary' : 'btn-secondary'} onClick={() => setMode('new')}>Create new student</button>
         <button className={mode === 'reject' ? 'btn-danger' : 'btn-secondary'} onClick={() => setMode('reject')}>Reject</button>
       </div>
       <div className="mt-3">
         {mode === 'existing' && (
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[220px] flex-1">
-              <label className="label" htmlFor={`pick-${req.id}`}>Pupil</label>
+              <label className="label" htmlFor={`pick-${req.id}`}>Student</label>
               <select id={`pick-${req.id}`} className="field" value={pupilId} onChange={(e) => setPupilId(e.target.value)}>
-                <option value="">Choose a pupil</option>
+                <option value="">Choose a student</option>
                 {pupils.map((p) => <option key={p.id} value={p.id}>{p.lastName} {p.firstName} · {p.admissionNumber} · {className(p.classId)}</option>)}
               </select>
             </div>
-            <button className="btn-primary" disabled={busy} onClick={approveExisting}>Link to this pupil</button>
+            <button className="btn-primary" disabled={busy} onClick={approveExisting}>Link to this student</button>
           </div>
         )}
         {mode === 'new' && (
@@ -323,7 +323,7 @@ export function RequestCard({ req, pupils, classes, className, onMessage }: {
                 {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
-            <p className="text-sm text-inkMuted">This adds the pupil to the selected class and links them to the parent who made this request.</p>
+            <p className="text-sm text-inkMuted">This adds the student to the selected class and links them to the parent who made this request.</p>
             <button className="btn-primary" disabled={busy} onClick={createAndLink}>Create and link</button>
           </div>
         )}
@@ -358,7 +358,7 @@ function ImportPanel({ classes, existing, onMessage }: {
 
   async function importValid() {
     if (!plan || plan.validRows.length === 0) return;
-    if (!window.confirm(`Import ${plan.validRows.length} pupil(s)? Rows with errors will be skipped.`)) return;
+    if (!window.confirm(`Import ${plan.validRows.length} student(s)? Rows with errors will be skipped.`)) return;
     setBusy(true);
     let ok = 0; const failed: string[] = [];
     for (const [i, r] of plan.validRows.entries()) {
@@ -374,14 +374,14 @@ function ImportPanel({ classes, existing, onMessage }: {
     setPlan(null);
     onMessage(failed.length
       ? { kind: 'error', text: `Imported ${ok}. ${failed.length} failed: ${failed.slice(0, 3).join(' ')}` }
-      : { kind: 'success', text: `Imported ${ok} pupil(s).` });
+      : { kind: 'success', text: `Imported ${ok} student(s).` });
   }
 
   return (
     <section className="card space-y-3">
-      <h2 className="font-semibold">Import pupils from a CSV file</h2>
+      <h2 className="font-semibold">Import students from a CSV file</h2>
       <p className="text-sm text-inkMuted">
-        Download the <a className="underline" href="/sample-pupils.csv" download>sample CSV file</a> and use it as a template. Include these columns: admission_number, first_name, last_name and class. Create the classes before importing pupils.
+        Download the <a className="underline" href="/sample-pupils.csv" download>sample CSV file</a> and use it as a template. Include these columns: admission_number, first_name, last_name and class. Create the classes before importing students.
       </p>
       <div>
         <label className="label" htmlFor="csv-file">Choose a CSV file</label>

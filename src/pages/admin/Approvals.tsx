@@ -28,7 +28,7 @@ export default function Approvals() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Approvals" subtitle="Review parent requests to link children, teacher sign-ups, and requests from teachers. Access or changes take effect only after you approve them." />
+      <PageHeader title="Requests" subtitle="Review parent requests to link children, teacher sign-ups, and requests from teachers. Access or changes take effect only after you approve them." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
 
       <section className="space-y-3">

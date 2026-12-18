@@ -84,10 +84,10 @@ export default function TeacherHome() {
 
           <section className="card space-y-3">
             <h2 className="text-lg font-semibold">Request a change</h2>
-            <p className="text-sm text-inkMuted">Ask the Head Teacher to add a subject or pupil. The change will appear here after approval.</p>
+            <p className="text-sm text-inkMuted">Ask the Head Teacher to add a subject or student. The change will appear here after approval.</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-secondary" onClick={() => setForm(form === 'subject' ? null : 'subject')}>Request a subject</button>
-              <button className="btn-secondary" onClick={() => setForm(form === 'pupil' ? null : 'pupil')} disabled={myClasses.length === 0}>Request a pupil</button>
+              <button className="btn-secondary" onClick={() => setForm(form === 'pupil' ? null : 'pupil')} disabled={myClasses.length === 0}>Request a student</button>
             </div>
             {form === 'subject' && (
               <form onSubmit={send} className="space-y-3 rounded-xl border border-line p-4">
@@ -120,7 +120,7 @@ export default function TeacherHome() {
                 {requests.map((r) => (
                   <li key={r.id} className="space-y-1 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-medium">{r.kind === 'subject' ? `Subject: ${r.subject}` : `Pupil: ${r.pupil?.firstName} ${r.pupil?.lastName}`}</p>
+                      <p className="font-medium">{r.kind === 'subject' ? `Subject: ${r.subject}` : `Student: ${r.pupil?.firstName} ${r.pupil?.lastName}`}</p>
                       {statusTag(r.status)}
                     </div>
                     {r.status === 'rejected' && r.reason && <p className="text-sm text-inkMuted">Reason: {r.reason}</p>}

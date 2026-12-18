@@ -26,4 +26,8 @@ describe('plain-English actions', () => {
     expect(describeAction({ action: 'new.thing', details: '', actorEmail: 'x@y.z', targetId: null as unknown as string }))
       .toBe('x@y.z did “new.thing”.');
   });
+  it('reads newer actions that say student', () => {
+    expect(legacyActionReference({ action: 'link.approved', details: 'Linked parent u2U2q5g3OeUm8QxmyRfZNUWJOYU2 to student MrFr9VQ1SJROfK2ebLfV' }))
+      .toEqual({ parentUid: 'u2U2q5g3OeUm8QxmyRfZNUWJOYU2', pupilId: 'MrFr9VQ1SJROfK2ebLfV' });
+  });
 });

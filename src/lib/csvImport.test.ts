@@ -13,7 +13,7 @@ describe('CSV parsing', () => {
   });
 });
 
-describe('pupil import planning', () => {
+describe('student import planning', () => {
   const header = 'admission_number,first_name,last_name,class\n';
   it('accepts a clean file and normalises admission numbers', () => {
     const p = planPupilImport(header + 'adm-1,Ada,Okafor,primary 1\nADM-2,Tunde,Bello,Primary 2\n', classes, new Set());

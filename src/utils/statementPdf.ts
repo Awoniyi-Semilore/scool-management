@@ -34,10 +34,10 @@ export function buildStatementPdf(s: StatementRecord): Blob {
   doc.setTextColor(...INK); doc.setFontSize(10);
   doc.setFillColor(244, 240, 255); doc.rect(L, y - 4, R - L, 7, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...PURPLE);
-  doc.text('PUPIL ACCOUNT DETAILS', L + 2, y + 0.5);
+  doc.text('STUDENT ACCOUNT DETAILS', L + 2, y + 0.5);
   y += 8;
   const info: [string, string][] = [
-    ['Child name', s.pupilName], ['Admission number', s.admissionNumber], ['Class', s.className || 'Not recorded'],
+    ['Student name', s.pupilName], ['Admission number', s.admissionNumber], ['Class', s.className || 'Not recorded'],
     ['Statement period', `${s.from} to ${s.to}`], ['Opening balance', pdfNaira(s.opening)],
     ['Closing balance', pdfNaira(s.closing)], ['Prepared by', s.generatedByName],
   ];

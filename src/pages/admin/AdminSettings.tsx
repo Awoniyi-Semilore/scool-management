@@ -338,15 +338,15 @@ export function TeacherRequests() {
   return (
     <section className="card mb-6">
       <h2 className="mb-1 text-lg font-semibold">Teacher requests</h2>
-      <p className="mb-4 text-sm text-inkMuted">Teachers ask here to add a subject or a pupil. Only you can add them.</p>
+      <p className="mb-4 text-sm text-inkMuted">Teachers ask here to add a subject or a student. Only you can add them.</p>
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
       {requests === null ? <Loading /> : requests.length === 0 ? (
-        <Empty title="No teacher requests to review" hint="Requests to add subjects or pupils will appear here." />
+        <Empty title="No teacher requests to review" hint="Requests to add subjects or students will appear here." />
       ) : (
         <ul className="divide-y divide-line">
           {requests.map((r) => (
             <li key={r.id} className="space-y-2 py-3">
-              <p className="font-medium">{r.teacherName} requests to {r.kind === 'subject' ? <>add the subject <b>{r.subject}</b></> : <>add the pupil <b>{r.pupil?.firstName} {r.pupil?.lastName}</b>{r.pupil?.admissionNumber ? ` (${r.pupil.admissionNumber})` : ''}</>}</p>
+              <p className="font-medium">{r.teacherName} requests to {r.kind === 'subject' ? <>add the subject <b>{r.subject}</b></> : <>add the student <b>{r.pupil?.firstName} {r.pupil?.lastName}</b>{r.pupil?.admissionNumber ? ` (${r.pupil.admissionNumber})` : ''}</>}</p>
               <input className="field" placeholder="Reason, only if you reject (required to reject)" value={reasons[r.id] ?? ''} onChange={(e) => setReasons({ ...reasons, [r.id]: e.target.value })} aria-label={`Reason for ${r.teacherName}`} />
               <div className="flex gap-2">
                 <button className="btn-secondary" disabled={busy === r.id} onClick={() => decide(r, false)}>Reject</button>
@@ -445,7 +445,7 @@ export function HeadTeacherAccess() {
     if (!clean) return setMsg({ kind: 'error', text: 'Enter the email address of the person.' });
     const verb = role === 'admin' ? 'give Head Teacher access to' : 'remove Head Teacher access from';
     if (!window.confirm(`Are you sure you want to ${verb} ${clean}?\n\nA Head Teacher can see and change everything in the portal.`)) return;
-    if (!window.confirm(`Please confirm once more: ${role === 'admin' ? 'give' : 'remove'} Head Teacher access for ${clean}. This is recorded in Actions.`)) return;
+    if (!window.confirm(`Please confirm once more: ${role === 'admin' ? 'give' : 'remove'} Head Teacher access for ${clean}. This is recorded in the activity log.`)) return;
     setBusy(true); setMsg(null);
     try {
       await setRoleByEmail(clean, role);
@@ -459,7 +459,7 @@ export function HeadTeacherAccess() {
     <section className="card mb-6 space-y-4">
       <div>
         <h2 className="text-lg font-semibold">Head Teacher access</h2>
-        <p className="text-sm text-inkMuted">Only a Head Teacher can grant or remove this access. The person must already have an account. Every change is recorded in Actions.</p>
+        <p className="text-sm text-inkMuted">Only a Head Teacher can grant or remove this access. The person must already have an account. Every change is recorded in the activity log.</p>
       </div>
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
       <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
@@ -487,7 +487,7 @@ function ResetGuide() {
       <ol className="list-decimal space-y-2 pl-6 text-sm">
         <li><b>New term (keeps history):</b> add the next term in Settings → Terms, then set it as the active term. Older terms stay.</li>
         <li><b>Remove test people:</b> Firebase Console → Authentication → Users. Tick the test accounts and delete them. Keep your own head teacher account.</li>
-        <li><b>Remove test records:</b> Firebase Console → Firestore Database. Delete the documents in these collections, in this order: receipts, payments, childPayments, childClaims, advanceCredits, paymentSubmissions, charges, parentLinks, linkRequests, classFees, classRosters, pupils, reportExtras, resultSheets, results, pupilResults, resultVersions, statements, counters, teacherRequests, teacherInvites, teachers.</li>
+        <li><b>Remove test records:</b> Firebase Console → Firestore Database. Delete the documents in these collections, in this order: receipts, payments, childPayments, childClaims, advanceCredits, paymentSubmissions, charges, parentLinks, linkRequests, classFees, classRosters, students, reportExtras, resultSheets, results, pupilResults, resultVersions, statements, counters, teacherRequests, teacherInvites, teachers.</li>
         <li><b>Keep:</b> users (other than test accounts), classes, sessions, terms, schoolSettings (bank details), and auditEvents if you want the history.</li>
         <li>Restart the receipt count only if no receipts are kept: delete the counters document “receipts”. Then the next receipt is TCS-000001.</li>
       </ol>

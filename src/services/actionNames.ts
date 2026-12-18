@@ -14,10 +14,10 @@ export async function resolveActionNames(events: AuditEvent[]): Promise<Record<s
   const [pupils, parents] = await Promise.all([
     Promise.all(uniquePupils.map(async (id) => {
       const snap = await getDoc(doc(db, 'pupils', id));
-      if (!snap.exists()) return [id, 'Pupil record unavailable'] as const;
+      if (!snap.exists()) return [id, 'Student record unavailable'] as const;
       const pupil = snap.data() as Pupil;
       const name = `${pupil.firstName} ${pupil.lastName}`.trim();
-      return [id, name || 'Pupil name unavailable'] as const;
+      return [id, name || 'Student name unavailable'] as const;
     })),
     Promise.all(uniqueParents.map(async (id) => {
       const snap = await getDoc(doc(db, 'users', id));

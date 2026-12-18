@@ -158,7 +158,7 @@ export default function FeeRegister() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Fee register" subtitle="Review each pupil’s fees and balances. Select a class and term to get started." />
+      <PageHeader title="Fee register" subtitle="Review each student’s fees and balances. Select a class and term to get started." />
 
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
 
@@ -175,11 +175,11 @@ export default function FeeRegister() {
           <select id="reg-class" className="field" value={classId} onChange={(e) => { setClassId(e.target.value); setSelectedId(null); }}>
             {classList.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></div>
-        <div><label className="label" htmlFor="reg-search">Find a pupil</label>
+        <div><label className="label" htmlFor="reg-search">Find a student</label>
           <input id="reg-search" className="field" placeholder="Enter a name or admission number" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
       </div>
 
-      {classes.length === 0 &&       <Notice kind="info">Add a class on the Pupils or Classes page before using the fee register.</Notice>}
+      {classes.length === 0 &&       <Notice kind="info">Add a class on the Students or Classes page before using the fee register.</Notice>}
       {classId && termId && (
         <ClassFeeEditor
           key={`${classId}_${termId}`}
@@ -192,12 +192,12 @@ export default function FeeRegister() {
       {!termId ? (
         <Notice kind="info">Create an academic session and term in Settings before using the fee register.</Notice>
       ) : classPupils.length === 0 ? (
-        <div className="card text-sm text-inkMuted">There are no pupils in {className} yet. Add pupils on the Pupils page.</div>
+        <div className="card text-sm text-inkMuted">There are no students in {className} yet. Add students on the Students page.</div>
       ) : (
         <div className="card p-0">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
             <h2 className="font-semibold">{className} · {termLabel} · {sessionLabel}</h2>
-            <p className="text-sm text-inkMuted">Select a pupil to review their fees, record a payment or update their balance.</p>
+            <p className="text-sm text-inkMuted">Select a student to review their fees, record a payment or update their balance.</p>
           </div>
           <div className="table-wrap">
             <table className="table w-full text-sm">
@@ -618,7 +618,7 @@ function ClassFeeEditor({ classId, className, sessionId, termId, termLabel, save
   return (
     <div className="card space-y-3">
       <h2 className="font-semibold">Standard fees for {className} · {termLabel}</h2>
-      <p className="text-sm text-inkMuted">Add, edit or remove standard class fees. A fee already charged to a pupil cannot be removed from this list.</p>
+      <p className="text-sm text-inkMuted">Add, edit or remove standard class fees. A fee already charged to a student cannot be removed from this list.</p>
       {rows.map((r, i) => {
         const locked = r.original !== null && inUse.has(r.original);
         return (

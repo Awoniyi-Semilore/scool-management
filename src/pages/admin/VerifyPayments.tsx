@@ -34,7 +34,7 @@ export default function VerifyPayments() {
 
   const nameOf = (id: string) => {
     const p = pupils.find((x) => x.id === id);
-    return p ? `${p.firstName} ${p.lastName} (${p.admissionNumber})` : 'Unknown pupil';
+    return p ? `${p.firstName} ${p.lastName} (${p.admissionNumber})` : 'Unknown student';
   };
 
   async function approve(s: PaymentSubmission) {
@@ -123,7 +123,7 @@ export default function VerifyPayments() {
 
               <div className="mt-4 table-wrap">
                 <table className="table w-full">
-                  <thead><tr><th>Pupil</th><th>Term</th><th>Fee</th><th className="text-right">Allocated</th></tr></thead>
+                  <thead><tr><th>Student</th><th>Term</th><th>Fee</th><th className="text-right">Allocated</th></tr></thead>
                   <tbody>
                     {s.allocations.map((a, i) => (
                       <tr key={i}>

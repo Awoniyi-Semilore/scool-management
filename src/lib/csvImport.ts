@@ -52,7 +52,7 @@ export function planPupilImport(
 ): ImportPlan {
   const table = parseCsv(csvText);
   if (table.length < 2) {
-    return { rows: [], validRows: [], fatalError: 'The file needs a header row and at least one pupil.' };
+    return { rows: [], validRows: [], fatalError: 'The file needs a header row and at least one student.' };
   }
   const header = table[0].map((h) => h.trim().toLowerCase());
   const missing = REQUIRED.filter((h) => !header.includes(h));

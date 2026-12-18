@@ -107,7 +107,7 @@ describe('allocation validation', () => {
     expect(r.ok).toBe(false);
   });
 
-  it('rejects allocation to an unrelated pupil', () => {
+  it('rejects allocation to an unrelated student', () => {
     const other: Allocation = { ...alloc('c-books-t1', 300_000, booksDebtT1), pupilId: 'p-other' };
     const r = run(300_000, [other]);
     expect(r.ok).toBe(false);

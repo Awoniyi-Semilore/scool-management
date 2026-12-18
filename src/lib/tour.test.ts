@@ -5,13 +5,13 @@ const text = (role: Parameters<typeof tourSteps>[0]) => tourSteps(role).map((s) 
 
 describe('guided tour by role', () => {
   it('parents are not shown head-teacher steps', () => {
-    expect(text('parent')).not.toMatch(/Verify payments|Settings|Review results/);
+    expect(text('parent')).not.toMatch(/Review payments|Settings|Approve results/);
   });
   it('teachers are not shown payment or settings steps', () => {
-    expect(text('teacher')).not.toMatch(/Verify payments|bank details|Fee register/);
+    expect(text('teacher')).not.toMatch(/Review payments|bank details|Fee register/);
   });
   it('the head teacher tour covers the administration steps', () => {
-    expect(text('admin')).toMatch(/Verify payments/);
+    expect(text('admin')).toMatch(/Review payments/);
     expect(text('admin')).toMatch(/Settings/);
   });
   it('every step opens a real page', () => {

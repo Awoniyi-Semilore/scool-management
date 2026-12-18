@@ -46,7 +46,7 @@ export default function ReviewResults() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Review results" subtitle="Open a results sheet to check the marks. Approve it or return it to the teacher with a reason." />
+      <PageHeader title="Approve results" subtitle="Open a results sheet to check the marks. Approve it or return it to the teacher with a reason." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by class">
@@ -66,7 +66,7 @@ export default function ReviewResults() {
               <button key={s.id} className="card text-left hover:border-brand-600" onClick={() => { setOpen(s); setReason(''); }}>
                 <p className="text-sm text-inkMuted">{s.className}</p>
                 <p className="text-lg font-semibold">{s.subject}</p>
-                <p className="text-sm text-inkMuted">Submitted by {s.teacherName} · {s.rows.length} pupils · version {s.version}</p>
+                <p className="text-sm text-inkMuted">Submitted by {s.teacherName} · {s.rows.length} students · version {s.version}</p>
                 <p className={`mt-2 text-sm font-medium ${bad ? 'text-red-700' : 'text-ocean-700'}`}>{bad ? `${bad} row(s) need attention` : 'All marks are within the allowed ranges'}</p>
               </button>
             );
@@ -99,7 +99,7 @@ export default function ReviewResults() {
             </table>
             <div className="mt-4">
               <label className="label" htmlFor="rv-reason">Reason for returning this sheet (required)</label>
-              <input id="rv-reason" className="field" placeholder="e.g. Check the test mark for this pupil" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <input id="rv-reason" className="field" placeholder="e.g. Check the test mark for this student" value={reason} onChange={(e) => setReason(e.target.value)} />
             </div>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button className="btn-secondary" onClick={() => setOpen(null)} disabled={busy}>Close</button>

@@ -78,7 +78,7 @@ export default function ReceiptsReports() {
 
   return (
     <>
-      <PageHeader title="Receipts and reports" subtitle="Collection totals include confirmed payments only. Pending transfers are shown separately." />
+      <PageHeader title="Receipts and totals" subtitle="Collection totals include confirmed payments only. Pending transfers are shown separately." />
       {loading ? <Loading text="Preparing reports…" /> : (
         <>
           <div className="grid gap-4 md:grid-cols-3">
@@ -100,10 +100,10 @@ export default function ReceiptsReports() {
           <section className="mt-8">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-lg font-semibold">Outstanding by class</h2>
-              <button className="btn-secondary" onClick={() => exportCsv('outstanding-by-class.csv', [['Class', 'Pupils', 'Outstanding (NGN)'], ...outstandingByClass.map((x) => [x.cls.name, x.pupilCount, (x.outstanding / 100).toFixed(2)])])}>Download CSV</button>
+              <button className="btn-secondary" onClick={() => exportCsv('outstanding-by-class.csv', [['Class', 'Students', 'Outstanding (NGN)'], ...outstandingByClass.map((x) => [x.cls.name, x.pupilCount, (x.outstanding / 100).toFixed(2)])])}>Download CSV</button>
             </div>
             {outstandingByClass.length === 0 ? <Empty title="No classes yet" /> : (
-              <div className="table-wrap"><table className="table w-full"><thead><tr><th>Class</th><th className="text-right">Pupils</th><th className="text-right">Outstanding</th></tr></thead><tbody>
+              <div className="table-wrap"><table className="table w-full"><thead><tr><th>Class</th><th className="text-right">Students</th><th className="text-right">Outstanding</th></tr></thead><tbody>
                 {outstandingByClass.map((x) => <tr key={x.cls.id}><td>{x.cls.name}</td><td className="text-right">{x.pupilCount}</td><td className="text-right">{formatNaira(x.outstanding)}</td></tr>)}
               </tbody></table></div>
             )}

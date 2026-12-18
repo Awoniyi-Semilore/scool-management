@@ -7,7 +7,7 @@ import { greetingNow } from '../lib/greeting';
 import GlobalSearch from './GlobalSearch';
 import GuidedTour, { hasSeenTour } from './GuidedTour';
 
-export interface NavItem { to: string; label: string }
+export interface NavItem { to: string; label: string; group?: string }
 
 export function Shell({ nav, title }: { nav: NavItem[]; title: string }) {
   const { profile, logout } = useAuth();
@@ -16,9 +16,12 @@ export function Shell({ nav, title }: { nav: NavItem[]; title: string }) {
   const [tour, setTour] = useState(() => !hasSeenTour(profile?.role ?? null) && !!profile);
   const who = profile?.role === 'admin' ? 'Head Teacher' : (profile?.displayName || 'there');
 
-  const links = nav.map((n) => (
+  const links = nav.map((n, i) => (
+    <div key={n.to}>
+    {n.group && n.group !== nav[i - 1]?.group && (
+      <p className="mt-3 px-3.5 pb-1 text-xs font-semibold uppercase tracking-wide text-inkMuted">{n.group}</p>
+    )}
     <NavLink
-      key={n.to}
       to={n.to}
       data-tour={`nav${n.to.replace(/\//g, '-')}`}
       end={n.to === '/admin' || n.to === '/parent' || n.to === '/teacher' || n.to === '/staff'}
@@ -29,6 +32,7 @@ export function Shell({ nav, title }: { nav: NavItem[]; title: string }) {
     >
       {n.label}
     </NavLink>
+    </div>
   ));
 
   return (

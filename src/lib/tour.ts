@@ -8,9 +8,9 @@ export function tourSteps(role: Role | null): TourStep[] {
     case 'admin':
       return [
         { title: 'Overview', body: 'See payments that need checking, results that need review, and your school’s current fee totals.', to: '/admin', target: 'nav-admin' },
-        { title: 'Fee register', body: 'Choose a class and pupil to review fees, add a charge, or record a payment.', to: '/admin/register', target: 'nav-admin-register' },
-        { title: 'Verify payments', body: 'Compare each submitted transfer with the bank record. Confirm matching payments; otherwise, reject the submission and explain why. Only confirmed payments update balances and create receipts.', to: '/admin/verify', target: 'nav-admin-verify' },
-        { title: 'Review results', body: 'Check each results sheet. Approve it or return it to the teacher with a reason.', to: '/admin/results', target: 'nav-admin-results' },
+        { title: 'Fee register', body: 'Choose a class and student to review fees, add a charge, or record a payment.', to: '/admin/register', target: 'nav-admin-register' },
+        { title: 'Review payments', body: 'Compare each submitted transfer with the bank record. Confirm matching payments; otherwise, reject the submission and explain why. Only confirmed payments update balances and create receipts.', to: '/admin/verify', target: 'nav-admin-verify' },
+        { title: 'Approve results', body: 'Check each results sheet. Approve it or return it to the teacher with a reason.', to: '/admin/results', target: 'nav-admin-results' },
         { title: 'Settings', body: 'Set bank details, manage classes and teachers, and review access requests.', to: '/admin/settings', target: 'nav-admin-settings' },
       ];
     case 'parent':

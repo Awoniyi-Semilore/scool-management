@@ -16,13 +16,13 @@ const isStoredUserId = (value: string) => /^[A-Za-z0-9]{28}$/.test(value);
 
 export function legacyActionReference(e: Pick<AuditEvent, 'action' | 'details'>): ActionReference | null {
   if (e.action === 'link.approved') {
-    const match = e.details.match(/^Linked parent (\S+) to pupil (\S+)$/);
+    const match = e.details.match(/^Linked parent (\S+) to (?:pupil|student) (\S+)$/);
     return match && isStoredUserId(match[1]) && isStoredPupilId(match[2])
       ? { parentUid: match[1], pupilId: match[2] }
       : null;
   }
   if (e.action.startsWith('charge.')) {
-    const match = e.details.match(/^.+ kobo for pupil ([A-Za-z0-9]{20})$/);
+    const match = e.details.match(/^.+ kobo for (?:pupil|student) ([A-Za-z0-9]{20})$/);
     return match && isStoredPupilId(match[1]) ? { pupilId: match[1] } : null;
   }
   return null;
@@ -33,7 +33,7 @@ export function describeAction(e: Pick<AuditEvent, 'action' | 'details' | 'actor
   const who = e.actorEmail || 'Someone';
   let d = e.details || '';
   const charge = e.action.startsWith('charge.')
-    ? d.match(/^(fee|discount|opening_balance) (\d+|₦[\d,]+(?:\.\d{2})?)(?: kobo)? for pupil (.+)$/)
+    ? d.match(/^(fee|discount|opening_balance) (\d+|₦[\d,]+(?:\.\d{2})?)(?: kobo)? for (?:pupil|student) (.+)$/)
     : null;
   if (charge) {
     const amount = charge[2].includes('₦') ? charge[2] : formatNaira(Number(charge[2]));
@@ -41,7 +41,7 @@ export function describeAction(e: Pick<AuditEvent, 'action' | 'details' | 'actor
     const kind = charge[1] === 'opening_balance' ? 'opening balance' : charge[1];
     d = `${kind} of ${amount} for ${pupilName}`;
   } else if (names?.parentName && names.pupilName && e.action === 'link.approved') {
-    d = d.replace(/^Linked parent \S+ to pupil \S+$/, `Linked parent ${names.parentName} to pupil ${names.pupilName}`);
+    d = d.replace(/^Linked parent \S+ to (?:pupil|student) \S+$/, `Linked parent ${names.parentName} to student ${names.pupilName}`);
   }
   switch (e.action) {
     case 'charge.fee': return `${who} added a fee of ${d.replace(/^fee of /, '')}.`;
@@ -53,7 +53,7 @@ export function describeAction(e: Pick<AuditEvent, 'action' | 'details' | 'actor
     case 'access.decide': return `${who} decided an account request: ${d}.`;
     case 'access.grantHeadTeacher': return `${who} gave Head Teacher access: ${d}.`;
     case 'access.removeHeadTeacher': return `${who} removed Head Teacher access: ${d}.`;
-    case 'pupil.create': return `${who} added a pupil: ${d}.`;
+    case 'pupil.create': return `${who} added a student: ${d}.`;
     case 'classFees.save': return `${who} saved the standard fees for a class: ${d}.`;
     case 'resultSheet.submit': return `${who} sent results for approval: ${d}.`;
     case 'resultSheet.draft': return `${who} saved results as a draft: ${d}.`;

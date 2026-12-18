@@ -11,8 +11,8 @@ const A = (chargeId: string, amount: number, c: Charge): Allocation => ({
   pupilId: c.pupilId, sessionId: c.sessionId, termId: c.termId, category: c.category, chargeId, amount,
 });
 
-describe('requirement 1-2: pupil and family access are enforced in rules, unit-level check here is the allowedPupilIds gate', () => {
-  it('rejects allocations to a pupil outside the allowed set', () => {
+describe('requirement 1-2: student and family access are enforced in rules, unit-level check here is the allowedPupilIds gate', () => {
+  it('rejects allocations to a student outside the allowed set', () => {
     const c = mk({ id: 'x', pupilId: 'other', amount: 100 });
     const r = validateAllocations({ paymentAmount: 100, allocations: [A('x', 100, c)], chargesById: new Map([['x', c]]), confirmed: [], pending: [], allowedPupilIds: new Set(['p1']) });
     expect(r.ok).toBe(false);

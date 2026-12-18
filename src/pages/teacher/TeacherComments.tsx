@@ -99,7 +99,7 @@ export default function TeacherComments() {
             <div><label className="label">Session</label><p className="field flex items-center">{sessions.find((s) => s.id === sessionId)?.label ?? '—'}</p></div>
           </div>
           {roster === undefined ? <Loading /> : !roster || roster.pupils.length === 0 ? (
-            <Empty title="No pupils in this class yet" hint="Pupils will appear here after they are added to the class." />
+            <Empty title="No students in this class yet" hint="Students will appear here after they are added to the class." />
           ) : (
             <div className="space-y-4">
               {roster.pupils.map((p) => {

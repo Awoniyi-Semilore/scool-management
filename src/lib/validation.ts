@@ -44,7 +44,7 @@ export function validateAllocations(args: {
       continue;
     }
     if (!allowedPupilIds.has(a.pupilId)) {
-      errors.push('An allocation is for a pupil not linked to your account.');
+      errors.push('An allocation is for a student not linked to your account.');
       continue;
     }
     const available = availableForNewSubmission(charge, confirmed, pending);
