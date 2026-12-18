@@ -7,7 +7,7 @@ import { LEVELS, className } from '../../lib/schoolLevels';
 import { OUTSTANDING_FEE } from '../../lib/feeNames';
 import { parseNairaToKobo } from '../../lib/money';
 import { planPupilImport, type ImportPlan } from '../../lib/csvImport';
-import type { LinkRequest, ParentPupilLink, Pupil, SchoolClass, Term } from '../../types';
+import { accountIsLive, type LinkRequest, type ParentPupilLink, type Pupil, type SchoolClass, type Term } from '../../types';
 import { createStudentAccount, finishPaystackSetup, type SetupResult } from '../../services/paystack';
 import { SCHOOL } from '../../lib/schoolInfo';
 
@@ -30,6 +30,7 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
   const [terms, setTerms] = useState<Term[]>([]);
   const [accountPhone, setAccountPhone] = useState<string>(SCHOOL.phones[0]);
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
+  const [liveKey, setLiveKey] = useState(false);
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -63,7 +64,7 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
       </div>}
 
       {mode === 'pupils' && pupils && pupils.length > 0 && (
-        <StudentAccountsPanel pupils={pupils} className={className} phone={accountPhone} setPhone={setAccountPhone} onMessage={setMessage} />
+        <StudentAccountsPanel pupils={pupils} className={className} phone={accountPhone} setPhone={setAccountPhone} onMessage={setMessage} onLiveKey={setLiveKey} />
       )}
 
       {mode === 'pupils' && (
@@ -84,8 +85,8 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
                       <td>{p.admissionNumber}</td>
                       <td>{className(p.classId)}</td>
                       <td>
-                        {p.paystackAccount ? (
-                          <span className="whitespace-nowrap"><span className="font-mono">{p.paystackAccount.accountNumber}</span> <span className="text-xs text-inkMuted">{p.paystackAccount.bankName}</span></span>
+                        {p.paystackAccount && (accountIsLive(p.paystackAccount) || !liveKey) ? (
+                          <span className="whitespace-nowrap"><span className="font-mono">{p.paystackAccount.accountNumber}</span> <span className="text-xs text-inkMuted">{p.paystackAccount.bankName}{accountIsLive(p.paystackAccount) ? '' : ' (test)'}</span></span>
                         ) : (
                           <button className="btn-secondary px-3 py-1" disabled={creatingFor === p.id} onClick={async () => {
                             setCreatingFor(p.id);
@@ -435,17 +436,20 @@ function ImportPanel({ classes, existing, onMessage }: {
  * Paystack account numbers. Each student gets their own number; money paid into it is
  * recorded against that student's oldest fees and receipted with no one confirming it.
  */
-function StudentAccountsPanel({ pupils, className, phone, setPhone, onMessage }: {
+function StudentAccountsPanel({ pupils, className, phone, setPhone, onMessage, onLiveKey }: {
   pupils: Pupil[];
   className: (classId: string) => string;
   phone: string;
   setPhone: (v: string) => void;
   onMessage: (m: { kind: 'success' | 'error'; text: string }) => void;
+  onLiveKey: (live: boolean) => void;
 }) {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [checking, setChecking] = useState(false);
   const [setup, setSetup] = useState<SetupResult | null>(null);
-  const without = pupils.filter((p) => !p.paystackAccount);
+  // Once the key is live, test numbers count as missing, so Create for all replaces them with real ones.
+  const without = pupils.filter((p) => !p.paystackAccount || (setup?.mode === 'live' && !accountIsLive(p.paystackAccount)));
+  useEffect(() => { onLiveKey(setup?.mode === 'live'); }, [setup?.mode]);
 
   async function checkSetup() {
     setChecking(true);
@@ -478,7 +482,7 @@ function StudentAccountsPanel({ pupils, className, phone, setPhone, onMessage }:
     }
     setProgress(null);
     onMessage(failed.length === 0
-      ? { kind: 'success', text: 'Every student now has an account number.' }
+      ? { kind: 'success', text: setup?.mode === 'live' ? 'Every student now has a live account number.' : 'Every student now has an account number.' }
       : { kind: 'error', text: `${failed.length} could not be created. ${failed.slice(0, 3).join(' ')}` });
   }
 
@@ -502,7 +506,7 @@ function StudentAccountsPanel({ pupils, className, phone, setPhone, onMessage }:
         )}
         {without.length > 0 && (
           <button className="btn-primary" disabled={progress !== null} onClick={createAll}>
-            {progress ? `Creating ${progress.done} of ${progress.total}…` : `Create for all ${without.length} without one`}
+            {progress ? `Creating ${progress.done} of ${progress.total}…` : setup?.mode === 'live' ? `Create live numbers for ${without.length}` : `Create for all ${without.length} without one`}
           </button>
         )}
       </div>

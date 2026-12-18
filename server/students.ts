@@ -17,6 +17,14 @@ export interface SavedAccount {
   bankSlug: string | null;
   customerCode: string;
   createdAt: number;
+  /** False for a number made with a Paystack test key. Those take no real money and are replaced when the school goes live. */
+  live: boolean;
+}
+
+/** Whether a saved number takes real money. Numbers saved before this was recorded are judged by their test bank. */
+export function accountIsLive(a: { live?: unknown; bankSlug?: string | null; bankName?: string }): boolean {
+  if (typeof a.live === 'boolean') return a.live;
+  return !/test/i.test(`${a.bankSlug ?? ''} ${a.bankName ?? ''}`);
 }
 
 export async function createStudentAccount(args: {
@@ -34,7 +42,10 @@ export async function createStudentAccount(args: {
   const pupilSnap = await store.doc(`pupils/${pupilId}`).get();
   if (!pupilSnap.exists) throw new HttpError(404, 'That student could not be found.');
   const pupil = pupilSnap.data() as PupilDoc;
-  if (pupil.paystackAccount?.accountNumber) return pupil.paystackAccount;
+  // Test keys always use Paystack's test bank, so the bank tells us which mode this is.
+  const live = args.preferredBank !== 'test-bank';
+  // A test number is replaced once the school uses a live key, so parents never see a number that takes no real money.
+  if (pupil.paystackAccount?.accountNumber && accountIsLive(pupil.paystackAccount) === live) return pupil.paystackAccount;
 
   const phone = normalisePhone(typeof args.phone === 'string' ? args.phone : '');
   if (!phone) throw new HttpError(400, 'Enter a Nigerian phone number, for example 08031234567.');
@@ -60,14 +71,14 @@ export async function createStudentAccount(args: {
     });
     const existing = await paystack.listDedicatedAccounts(customer.id);
     const account = existing[0] ?? await paystack.createDedicatedAccount(customer.customer_code, args.preferredBank);
-    return await saveAccount(store, pupilId, customer.customer_code, account, args.byUid);
+    return await saveAccount(store, pupilId, customer.customer_code, account, args.byUid, live);
   } catch (e) {
     if (e instanceof PaystackError) throw new HttpError(502, `Paystack could not create the account: ${e.message}`);
     throw e;
   }
 }
 
-export async function saveAccount(store: Firestore, pupilId: string, customerCode: string, account: DedicatedAccount, by: string): Promise<SavedAccount> {
+export async function saveAccount(store: Firestore, pupilId: string, customerCode: string, account: DedicatedAccount, by: string, live: boolean): Promise<SavedAccount> {
   const saved: SavedAccount = {
     accountNumber: String(account.account_number),
     accountName: account.account_name,
@@ -75,6 +86,7 @@ export async function saveAccount(store: Firestore, pupilId: string, customerCod
     bankSlug: account.bank?.slug ?? null,
     customerCode,
     createdAt: Date.now(),
+    live,
   };
   const batch = store.batch();
   batch.update(store.doc(`pupils/${pupilId}`), { paystackAccount: saved });

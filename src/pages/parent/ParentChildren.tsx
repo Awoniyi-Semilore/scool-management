@@ -6,7 +6,7 @@ import { PageHeader, Loading, Notice, Empty, StatusBadge } from '../../component
 import { Link } from 'react-router-dom';
 import { formatNaira } from '../../lib/money';
 import { pupilTotals } from '../../lib/ledger';
-import type { Charge, ChildPaymentRecord, LinkRequest, ParentPupilLink, Pupil, SchoolClass } from '../../types';
+import { accountIsLive, type Charge, type ChildPaymentRecord, type LinkRequest, type ParentPupilLink, type Pupil, type SchoolClass } from '../../types';
 
 export default function ParentChildren() {
   const [links, setLinks] = useState<ParentPupilLink[] | null>(null);
@@ -60,7 +60,7 @@ export default function ParentChildren() {
                   <p className="text-sm">{owed > 0 ? <>Fees still owed: <span className="font-bold">{formatNaira(owed)}</span></> : <span className="font-semibold">All fees paid. Nothing is owed.</span>}</p>
                 )}
                 {p.paystackAccount && (
-                  <p className="text-sm">{p.firstName}’s school account: <span className="font-bold tabular-nums">{p.paystackAccount.accountNumber}</span> · {p.paystackAccount.bankName}</p>
+                  <p className="text-sm">{p.firstName}’s school account: <span className="font-bold tabular-nums">{p.paystackAccount.accountNumber}</span> · {p.paystackAccount.bankName}{accountIsLive(p.paystackAccount) ? '' : ' (test number, no real money)'}</p>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Link className="btn-secondary px-3 py-1.5" to="/parent/fees">Fees</Link>

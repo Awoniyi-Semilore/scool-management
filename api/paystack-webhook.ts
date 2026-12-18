@@ -18,7 +18,7 @@ export async function POST(request: Request): Promise<Response> {
   let event: { event?: string; data?: Record<string, unknown> };
   try { event = JSON.parse(raw.toString('utf8')); } catch { return new Response('Bad body', { status: 400 }); }
   try {
-    await handleEvent(db(), new Paystack(key), event);
+    await handleEvent(db(), new Paystack(key), event, key.startsWith('sk_live_'));
     return new Response('ok', { status: 200 });
   } catch (e) {
     // A non-200 answer makes Paystack send the event again later. Recording is safe to repeat.

@@ -1,14 +1,15 @@
 /** What happens when Paystack tells the school that something happened. */
 import type { Firestore } from 'firebase-admin/firestore';
 import { docId, recordPaystackPayment } from './record.js';
-import { saveAccount } from './students.js';
+import { accountIsLive, saveAccount, type SavedAccount } from './students.js';
 import { Paystack, receiverAccountNumber, type DedicatedAccount, type PaystackTransaction } from './paystack.js';
 
-export async function handleEvent(store: Firestore, paystack: Paystack, event: { event?: string; data?: Record<string, unknown> }) {
+/** live is true when the Paystack key in Vercel is a live key. */
+export async function handleEvent(store: Firestore, paystack: Paystack, event: { event?: string; data?: Record<string, unknown> }, live = true) {
   if (event.event === 'charge.success' && typeof event.data?.reference === 'string') {
     await handleCharge(store, paystack, event.data.reference);
   } else if (event.event === 'dedicatedaccount.assign.success' && event.data) {
-    await handleAssigned(store, event.data);
+    await handleAssigned(store, event.data, live);
   }
 }
 
@@ -39,13 +40,14 @@ async function holdUnmatched(store: Firestore, tx: PaystackTransaction, account:
   console.warn('Transfer held for the head teacher', tx.reference, reason);
 }
 
-async function handleAssigned(store: Firestore, data: Record<string, unknown>) {
+async function handleAssigned(store: Firestore, data: Record<string, unknown>, live: boolean) {
   const customer = data.customer as { customer_code?: string } | undefined;
   const account = data.dedicated_account as DedicatedAccount | undefined;
   if (!customer?.customer_code || !account?.account_number) return;
   const pupilId = (await store.doc(`paystackCustomers/${customer.customer_code}`).get()).get('pupilId') as string | undefined;
   if (!pupilId) return;
   const pupil = await store.doc(`pupils/${pupilId}`).get();
-  if (pupil.get('paystackAccount.accountNumber')) return;
-  await saveAccount(store, pupilId, customer.customer_code, account, 'paystack');
+  const existing = pupil.get('paystackAccount') as SavedAccount | undefined;
+  if (existing?.accountNumber && accountIsLive(existing) === live) return;
+  await saveAccount(store, pupilId, customer.customer_code, account, 'paystack', live);
 }

@@ -6,7 +6,7 @@ import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { formatNaira } from '../../lib/money';
 import { pupilTotals } from '../../lib/ledger';
 import { termLabel } from '../../lib/receiptLines';
-import type { Charge, ChildPaymentRecord, ParentPupilLink, Pupil, PaymentSubmission } from '../../types';
+import { accountIsLive, type Charge, type ChildPaymentRecord, type ParentPupilLink, type Pupil, type PaymentSubmission } from '../../types';
 
 export default function ParentFees() {
   const [links, setLinks] = useState<ParentPupilLink[] | null>(null);
@@ -57,6 +57,7 @@ export default function ParentFees() {
                 <p className="mt-1 text-lg font-bold">{p.paystackAccount.bankName}</p>
                 <p className="acc break-all">{p.paystackAccount.accountNumber}</p>
                 <p className="font-bold">{p.paystackAccount.accountName}</p>
+                {!accountIsLive(p.paystackAccount) && <p className="mt-2 text-sm font-bold">This is a test number for trying the app. Do not send real money to it.</p>}
                 <p className="mt-2 text-sm">This account is only for {p.firstName}. Any amount you send is added to {p.firstName}’s fees within minutes, and the receipt appears under Receipts. You don’t need to send proof.</p>
               </div>
             )}

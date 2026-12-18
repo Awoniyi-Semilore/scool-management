@@ -66,21 +66,22 @@ Use the address your app actually opens at, if it is different.
 
 ## Step 5. Finish in the app
 
-1. Sign in as the head teacher → **Pupils**.
+1. Sign in as the head teacher → **Students**.
 2. In **Student account numbers**, tap **Check setup**. It checks both keys and publishes the
    app's latest security rules to Firebase. Every line should show ✓.
 3. Tap **Create for all**. Each student gets their number, and parents see it on their Fees page.
 
 ## Step 6. Test, then go live
 
-1. In Paystack test mode, send a test transfer into one student's number (Paystack's dashboard
-   has a test transfer option for dedicated accounts).
+1. In test mode, tap **Create** next to one student, then send a pretend transfer to that
+   number from Paystack's demo bank app (https://demobank.paystackintegrations.com, PIN `0000`).
+   Parents see a note that a test number takes no real money.
 2. Check that the receipt appears under that parent's **Receipts** within a minute or two.
 3. When it works, switch Paystack to **Live mode**, copy the **Live Secret Key**, replace
    `PAYSTACK_SECRET_KEY` in Vercel with it, set the **Live Webhook URL** to the same address,
    and redeploy.
-4. Tap **Check setup** again, then **Create for all** again. Test account numbers do not work
-   for real money, so every student needs a new live number.
+4. Tap **Check setup** again, then **Create live numbers**. Test numbers do not work for real
+   money, so the app replaces every one of them with a live number.
 
 ## When a transfer cannot be matched
 
