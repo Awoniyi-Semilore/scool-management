@@ -1,6 +1,8 @@
-import type { Report } from '../lib/reportCard';
+import { useMemo, useState } from 'react';
+import { buildReport, buildTermReport, longDate, nextTermStart, termsWithResults, type Report, type TermNo, type TermReport } from '../lib/reportCard';
 import { gradeFor } from '../lib/results';
 import type { ReportExtras } from '../services/data';
+import type { PublishedResult, Term } from '../types';
 
 export function Stars({ value, label }: { value: number; label: string }) {
   return (
@@ -19,17 +21,34 @@ const BEHAVIOUR: { key: keyof ReportExtras['behaviour']; label: string }[] = [
   { key: 'participation', label: 'Participation' },
 ];
 
-/** The report card. Figures come from published results only. Printing uses the browser's print dialog. */
-export default function ReportCard({ pupilName, admissionNumber, className, sessionLabel, report, extras }: {
+const TERM_LABEL: Record<TermNo, string> = { 1: 'First term', 2: 'Second term', 3: 'Third term' };
+
+type View = 'session' | TermNo;
+
+/** The report card. Figures come from published results only. Printing uses the browser's print dialog.
+ * It shows one term, or the whole session with the average of the three terms. */
+export default function ReportCard({ pupilName, admissionNumber, className, sessionLabel, sessionId, results, terms, extras }: {
   pupilName: string; admissionNumber: string; className: string; sessionLabel: string;
-  report: Report; extras: ReportExtras | null;
+  sessionId: string; results: PublishedResult[]; terms: Term[]; extras: ReportExtras | null;
 }) {
-  const totalScore = report.complete ? report.subjects.reduce((sum, s) => sum + (s.byTerm[1]?.total ?? 0) + (s.byTerm[2]?.total ?? 0) + (s.byTerm[3]?.total ?? 0), 0) : null;
-  const maxScore = report.subjects.length * 300;
-  const overallGrade = report.overall ? gradeFor(Number.parseFloat(report.overall)) : null;
+  const report = useMemo(() => buildReport(results, sessionId), [results, sessionId]);
+  const available = useMemo(() => termsWithResults(results, sessionId), [results, sessionId]);
+  const defaultView: View = report.complete || available.length === 0 ? 'session' : available[available.length - 1];
+  const [picked, setPicked] = useState<View | null>(null);
+  const view: View = picked !== null && (picked === 'session' || available.includes(picked)) ? picked : defaultView;
+  const termReport = view === 'session' ? null : buildTermReport(results, sessionId, view);
+  const nextStart = view === 'session' ? nextTermStart(terms, sessionId, 3) : nextTermStart(terms, sessionId, view);
+
   return (
     <div className="space-y-4">
-      <div className="flex justify-end print:hidden">
+      <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
+        <div>
+          <label className="label" htmlFor="rc-view">Show</label>
+          <select id="rc-view" className="field" value={String(view)} onChange={(e) => setPicked(e.target.value === 'session' ? 'session' : (Number(e.target.value) as TermNo))}>
+            {available.map((n) => <option key={n} value={n}>{TERM_LABEL[n]}</option>)}
+            <option value="session">Whole session</option>
+          </select>
+        </div>
         <button className="btn-secondary" onClick={() => window.print()}>Print report card</button>
       </div>
       <article id="report-print" className="card mx-auto max-w-3xl space-y-5 bg-white text-ink">
@@ -37,64 +56,18 @@ export default function ReportCard({ pupilName, admissionNumber, className, sess
           <img src="/Treasure Corner Community Crest.svg" alt="" className="h-16 w-auto rounded-xl bg-white p-1.5" />
           <div className="flex-1">
             <h2 className="font-serif text-2xl font-bold">TREASURE CORNER SCHOOLS</h2>
-            <p>Student report card · {sessionLabel}</p>
+            <p>Report card · {view === 'session' ? 'Whole session' : TERM_LABEL[view]} · {sessionLabel}</p>
           </div>
-          <div className="photo-box">Paste<br />photo<br />here</div>
         </header>
 
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
           <div><dt className="text-inkMuted">Name</dt><dd className="font-semibold">{pupilName}</dd></div>
-          <div><dt className="text-inkMuted">Admission no.</dt><dd className="font-semibold">{admissionNumber}</dd></div>
-          <div><dt className="text-inkMuted">Class</dt><dd className="font-semibold">{className}</dd></div>
+          <div><dt className="text-inkMuted">Admission no.</dt><dd className="font-semibold">{admissionNumber || '–'}</dd></div>
+          <div><dt className="text-inkMuted">Class</dt><dd className="font-semibold">{className || '–'}</dd></div>
+          <div><dt className="text-inkMuted">Class teacher</dt><dd className="font-semibold">{extras?.teacherName || '–'}</dd></div>
         </dl>
 
-        {report.complete && report.overall && totalScore !== null && (
-          <section className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-line bg-brand-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">Total score</p><p className="mt-1 font-serif text-2xl font-bold text-brand-900 tabular-nums">{totalScore} <span className="text-base font-medium">/ {maxScore}</span></p></div>
-            <div className="rounded-2xl border border-line bg-brand-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">Overall percentage</p><p className="mt-1 font-serif text-2xl font-bold text-brand-900 tabular-nums">{report.overall}</p></div>
-            <div className="rounded-2xl border border-line bg-brand-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">Overall grade</p><p className="mt-1 font-serif text-2xl font-bold text-brand-900">{overallGrade}</p></div>
-          </section>
-        )}
-
-        {report.subjects.length === 0 ? (
-          <p className="text-sm text-inkMuted">No published results yet for this session.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-brand-50 text-left text-brand-900">
-                <tr>
-                  <th className="px-2 py-2">Subject</th>
-                  <th className="px-2 py-2 text-center">1st term /100</th>
-                  <th className="px-2 py-2 text-center">2nd term /100</th>
-                  <th className="px-2 py-2 text-center">3rd term /100</th>
-                  <th className="px-2 py-2 text-center">Final /100</th>
-                  <th className="px-2 py-2">Grade</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.subjects.map((s) => (
-                  <tr key={s.subject} className="border-t border-line">
-                    <td className="px-2 py-2 font-semibold">{s.subject}</td>
-                    {([1, 2, 3] as const).map((n) => (
-                      <td key={n} className="px-2 py-2 text-center tabular-nums">{s.byTerm[n] ? s.byTerm[n]!.total : '–'}</td>
-                    ))}
-                    <td className="px-2 py-2 text-center font-bold tabular-nums text-brand-900">{s.final ? s.final.display : 'after 3rd term'}</td>
-                    <td className="px-2 py-2">{s.final ? s.final.grade : '–'}</td>
-                  </tr>
-                ))}
-              </tbody>
-              {report.overall && (
-                <tfoot>
-                  <tr className="bg-brand-50 font-semibold">
-                    <td className="px-2 py-2" colSpan={4}>Overall percentage</td>
-                    <td className="px-2 py-2 text-center tabular-nums">{report.overall}</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
-        )}
+        {termReport ? <TermTable t={termReport} /> : <SessionTable report={report} />}
 
         <section>
           <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-inkMuted">Personal development · stars out of 5</h3>
@@ -123,11 +96,113 @@ export default function ReportCard({ pupilName, admissionNumber, className, sess
           </div>
         </div>
 
+        {nextStart && (
+          <p className="rounded-2xl bg-brand-50 p-3 text-sm"><span className="font-semibold">Next term begins:</span> {longDate(nextStart)}</p>
+        )}
+
         <footer className="pt-2 text-xs text-inkMuted">
-          Final = average of the three terms, shown to 4 decimal places. Grades use the unrounded average.
+          {view === 'session' ? 'Final = average of the three terms, shown to 4 decimal places. Grades use the unrounded average. ' : 'Test is out of 40 and exam out of 60, so each total is out of 100. '}
           Grades: Excellent 70–100 · Very Good 60–69 · Good 50–59 · Average 45–49 · Below Average 40–44 · Fair below 40.
         </footer>
       </article>
     </div>
+  );
+}
+
+function Summary({ total, max, percent, grade }: { total: number; max: number; percent: string; grade: string | null }) {
+  return (
+    <section className="space-y-1">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-line bg-brand-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">Total score</p><p className="mt-1 font-serif text-2xl font-bold text-brand-900 tabular-nums">{total} <span className="text-base font-medium">/ {max}</span></p></div>
+        <div className="rounded-2xl border border-line bg-brand-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">Overall percentage</p><p className="mt-1 font-serif text-2xl font-bold text-brand-900 tabular-nums">{percent}</p></div>
+        <div className="rounded-2xl border border-line bg-brand-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">Overall grade</p><p className="mt-1 font-serif text-2xl font-bold text-brand-900">{grade}</p></div>
+      </div>
+    </section>
+  );
+}
+
+function TermTable({ t }: { t: TermReport }) {
+  if (t.rows.length === 0) return <p className="text-sm text-inkMuted">No published results yet for this term.</p>;
+  return (
+    <>
+      {t.percent && <Summary total={t.totalScore} max={t.maxScore} percent={t.percent} grade={t.grade} />}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-brand-50 text-left text-brand-900">
+            <tr>
+              <th className="px-2 py-2">Subject</th>
+              <th className="px-2 py-2 text-center">Test /40</th>
+              <th className="px-2 py-2 text-center">Exam /60</th>
+              <th className="px-2 py-2 text-center">Total /100</th>
+              <th className="px-2 py-2">Grade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.rows.map((r) => (
+              <tr key={r.subject} className="border-t border-line">
+                <td className="px-2 py-2 font-semibold">{r.subject}</td>
+                <td className="px-2 py-2 text-center tabular-nums">{r.test}</td>
+                <td className="px-2 py-2 text-center tabular-nums">{r.exam}</td>
+                <td className="px-2 py-2 text-center font-bold tabular-nums text-brand-900">{r.total}</td>
+                <td className="px-2 py-2">{r.grade}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function SessionTable({ report }: { report: Report }) {
+  if (report.subjects.length === 0) return <p className="text-sm text-inkMuted">No published results yet for this session.</p>;
+  const totalScore = report.subjects.reduce((sum, s) => sum + (s.byTerm[1]?.total ?? 0) + (s.byTerm[2]?.total ?? 0) + (s.byTerm[3]?.total ?? 0), 0);
+  const termsDone = Math.max(...report.subjects.map((s) => s.soFar?.terms ?? 0));
+  return (
+    <>
+      {report.complete && report.overall && (
+        <Summary total={totalScore} max={report.subjects.length * 300} percent={report.overall} grade={gradeFor(Number.parseFloat(report.overall))} />
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-brand-50 text-left text-brand-900">
+            <tr>
+              <th className="px-2 py-2">Subject</th>
+              <th className="px-2 py-2 text-center">1st term /100</th>
+              <th className="px-2 py-2 text-center">2nd term /100</th>
+              <th className="px-2 py-2 text-center">3rd term /100</th>
+              <th className="px-2 py-2 text-center">{report.complete ? 'Final /100' : 'Average so far'}</th>
+              <th className="px-2 py-2">Grade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.subjects.map((s) => (
+              <tr key={s.subject} className="border-t border-line">
+                <td className="px-2 py-2 font-semibold">{s.subject}</td>
+                {([1, 2, 3] as const).map((n) => (
+                  <td key={n} className="px-2 py-2 text-center tabular-nums">{s.byTerm[n] ? s.byTerm[n]!.total : '–'}</td>
+                ))}
+                <td className="px-2 py-2 text-center font-bold tabular-nums text-brand-900">{s.soFar ? s.soFar.display : '–'}</td>
+                <td className="px-2 py-2">{s.soFar ? s.soFar.grade : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+          {report.overall && (
+            <tfoot>
+              <tr className="bg-brand-50 font-semibold">
+                <td className="px-2 py-2" colSpan={4}>Overall percentage</td>
+                <td className="px-2 py-2 text-center tabular-nums">{report.overall}</td>
+                <td />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {!report.complete && (
+        <p className="text-xs text-inkMuted">
+          {termsDone < 3 ? 'The final average and overall percentage come after the third term’s results are published.' : 'Some subjects are still missing a term, so there is no final average yet.'}
+        </p>
+      )}
+    </>
   );
 }

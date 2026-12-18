@@ -180,7 +180,6 @@ body {
 .track .done i { @apply bg-emerald-600; }
 .report-band { @apply flex items-center gap-4 bg-gradient-to-r from-[#2a1459] via-[#6d3fd8] to-[#0f766e] px-7 py-6 text-white; }
 .report-band p { @apply mt-1 text-sm opacity-85; }
-.photo-box { @apply grid h-28 w-24 place-items-center rounded-2xl border-2 border-dashed border-white/70 p-1.5 text-center text-xs; }
 .todo { @apply mb-3 flex items-center gap-4 rounded-[18px] bg-ocean-50 p-4 transition-transform duration-200 hover:translate-x-1; }
 .todo .ico { @apply grid h-12 w-12 flex-none place-items-center rounded-2xl bg-ocean-600 text-lg text-white; }
 .todo .t { @apply font-bold; }

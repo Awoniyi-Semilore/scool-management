@@ -4,7 +4,6 @@ import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import ReportCard from '../../components/ReportCard';
 import { StatusTag } from '../teacher/TeacherComments';
-import { buildReport } from '../../lib/reportCard';
 import { editReportExtras, reviewReportExtras, type ReportExtras } from '../../services/data';
 import type { AcademicSession, PublishedResult, Pupil, SchoolClass, Term } from '../../types';
 
@@ -54,7 +53,7 @@ export default function ReportReview() {
     getDoc(doc(db, 'pupilResults', open.id)).then((s) => setItems(s.exists() ? (s.data().items as Record<string, PublishedResult>) : null));
   }, [openId, sessionId]);
 
-  const report = useMemo(() => buildReport(Object.values(items ?? {}), sessionId), [items, sessionId]);
+  const results = useMemo(() => Object.values(items ?? {}), [items]);
   const className = classes.find((c) => c.id === classId)?.name ?? '';
 
   async function act(approve: boolean) {
@@ -124,8 +123,8 @@ export default function ReportReview() {
         <section className="space-y-4">
           {items === undefined ? <Loading /> : (
             <ReportCard pupilName={`${open.firstName} ${open.lastName}`} admissionNumber={open.admissionNumber || '—'} className={className}
-              sessionLabel={sessions.find((s) => s.id === sessionId)?.label ?? ''} report={report}
-              extras={openCard && !editing ? openCard : null} />
+              sessionLabel={sessions.find((s) => s.id === sessionId)?.label ?? ''} sessionId={sessionId}
+              results={results} terms={terms} extras={openCard && !editing ? openCard : null} />
           )}
 
           {!openCard ? (

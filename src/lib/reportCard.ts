@@ -1,5 +1,5 @@
-import { finalAverage, overallPercent } from './results';
-import type { PublishedResult } from '../types';
+import { finalAverage, gradeFor, overallPercent, MAX_TOTAL } from './results';
+import type { PublishedResult, Term } from '../types';
 
 export type TermNo = 1 | 2 | 3;
 
@@ -8,6 +8,8 @@ export interface ReportSubject {
   byTerm: Record<TermNo, { total: number; grade: string } | null>;
   /** Average of the three terms, out of 100. Only when all three terms are published. */
   final: { display: string; grade: string; value: number } | null;
+  /** Average of the terms published so far. Same as final once all three are in. */
+  soFar: { display: string; grade: string; value: number; terms: number } | null;
 }
 
 export interface Report {
@@ -32,12 +34,58 @@ export function buildReport(results: PublishedResult[], sessionId: string): Repo
       const n = termNoOf(r.termId);
       if (n) byTerm[n] = { total: r.total, grade: r.grade };
     }
-    const all = byTerm[1] && byTerm[2] && byTerm[3];
-    const final = all ? finalAverage([byTerm[1]!.total, byTerm[2]!.total, byTerm[3]!.total]) : null;
-    return { subject, byTerm, final: final ? { display: final.display, grade: final.grade, value: final.value } : null };
+    const have = ([1, 2, 3] as const).map((n) => byTerm[n]?.total).filter((t): t is number => t !== undefined);
+    const avg = have.length ? finalAverage(have) : null;
+    const soFar = avg ? { display: avg.display, grade: avg.grade, value: avg.value, terms: have.length } : null;
+    const final = have.length === 3 && avg ? { display: avg.display, grade: avg.grade, value: avg.value } : null;
+    return { subject, byTerm, final, soFar };
   });
   const complete = rows.length > 0 && rows.every((r) => r.final !== null);
   // Overall uses the UNROUNDED finals, so display rounding cannot change it.
-  const overall = complete ? overallPercent(rows.map((r) => finalAverage([r.byTerm[1]!.total, r.byTerm[2]!.total, r.byTerm[3]!.total]).value)) : null;
+  const overall = complete ? overallPercent(rows.map((r) => r.final!.value)) : null;
   return { subjects: rows, complete, overall };
+}
+
+export interface TermRow { subject: string; test: number; exam: number; total: number; grade: string }
+export interface TermReport {
+  rows: TermRow[];
+  totalScore: number;
+  maxScore: number;
+  percent: string | null;   // e.g. "72.5000%"
+  grade: string | null;
+}
+
+/** One term's card: test, exam and total for each subject, and the term's overall. */
+export function buildTermReport(results: PublishedResult[], sessionId: string, term: TermNo): TermReport {
+  const rows = results
+    .filter((r) => r.sessionId === sessionId && termNoOf(r.termId) === term)
+    .map((r) => ({ subject: r.subject, test: r.test, exam: r.exam, total: r.total, grade: r.grade }))
+    .sort((a, b) => a.subject.localeCompare(b.subject));
+  const totalScore = rows.reduce((s, r) => s + r.total, 0);
+  const maxScore = rows.length * MAX_TOTAL;
+  const percent = rows.length ? overallPercent(rows.map((r) => r.total)) : null;
+  return { rows, totalScore, maxScore, percent, grade: percent ? gradeFor(Number.parseFloat(percent)) : null };
+}
+
+/** Terms of the session that have at least one published result, in order. */
+export function termsWithResults(results: PublishedResult[], sessionId: string): TermNo[] {
+  const set = new Set(results.filter((r) => r.sessionId === sessionId).map((r) => termNoOf(r.termId)));
+  return ([1, 2, 3] as const).filter((n) => set.has(n));
+}
+
+/** The start date of the term after this one, from the school's term dates, or null if it is not set yet. */
+export function nextTermStart(terms: Term[], sessionId: string, term: TermNo): string | null {
+  const current = terms.find((t) => t.sessionId === sessionId && t.ordinal === term);
+  if (!current?.startDate) return null;
+  const after = terms
+    .filter((t) => t.startDate && t.startDate > (current.endDate || current.startDate))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return after[0]?.startDate ?? null;
+}
+
+/** "2027-01-12" -> "Tuesday 12 January 2027" */
+export function longDate(iso: string): string {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }

@@ -5,9 +5,8 @@ import { useAuth } from '../../context/AuthContext';
 import { linkedListeners } from '../../services/parentListeners';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import ReportCard from '../../components/ReportCard';
-import { buildReport } from '../../lib/reportCard';
 import type { ReportExtras } from '../../services/data';
-import type { AcademicSession, PublishedResult, Pupil, SchoolClass } from '../../types';
+import type { AcademicSession, PublishedResult, Pupil, SchoolClass, Term } from '../../types';
 import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 
 export default function ParentReport() {
@@ -15,6 +14,7 @@ export default function ParentReport() {
   const [pupils, setPupils] = useState<Pupil[] | null>(null);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
+  const [terms, setTerms] = useState<Term[]>([]);
   const [pupilId, setPupilId] = useState('');
   const [sessionId, setSessionId] = useState('');
   const [items, setItems] = useState<Record<string, PublishedResult> | null | undefined>(undefined);
@@ -26,6 +26,7 @@ export default function ParentReport() {
     const unsubs: Unsubscribe[] = linkedListeners(firebaseUser.uid, { setPupils, fail: (e) => setError(e.message) });
     unsubs.push(onSnapshot(collection(db, 'classes'), (s) => setClasses(s.docs.map((d) => ({ id: d.id, ...d.data() }) as SchoolClass)), () => {}));
     unsubs.push(onSnapshot(collection(db, 'sessions'), (s) => setSessions(s.docs.map((d) => ({ id: d.id, ...d.data() }) as AcademicSession)), () => {}));
+    unsubs.push(onSnapshot(collection(db, 'terms'), (s) => setTerms(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Term)), () => {}));
     return () => unsubs.forEach((u) => u());
   }, [firebaseUser]);
 
@@ -43,7 +44,7 @@ export default function ParentReport() {
       .catch(() => setExtras(null));
   }, [pupilId, sessionId]);
 
-  const report = useMemo(() => buildReport(Object.values(items ?? {}), sessionId), [items, sessionId]);
+  const results = useMemo(() => Object.values(items ?? {}), [items]);
   const pupil = pupils?.find((p) => p.id === pupilId) ?? null;
 
   if (error) return <Notice kind="error">{error}</Notice>;
@@ -66,7 +67,7 @@ export default function ParentReport() {
       {items === undefined || !pupil ? <Loading /> : (
         <ReportCard pupilName={`${pupil.firstName} ${pupil.lastName}`} admissionNumber={pupil.admissionNumber}
           className={classes.find((c) => c.id === pupil.classId)?.name ?? ''} sessionLabel={sessions.find((s) => s.id === sessionId)?.label ?? ''}
-          report={report} extras={extras} />
+          sessionId={sessionId} results={results} terms={terms} extras={extras} />
       )}
     </div>
   );

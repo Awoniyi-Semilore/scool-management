@@ -4,14 +4,14 @@ import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import ReportCard from '../../components/ReportCard';
 import BehaviourEditor from '../../components/BehaviourEditor';
-import { buildReport } from '../../lib/reportCard';
 import type { ReportExtras } from '../../services/data';
-import type { AcademicSession, PublishedResult, Pupil, SchoolClass } from '../../types';
+import type { AcademicSession, PublishedResult, Pupil, SchoolClass, Term } from '../../types';
 
 export default function AdminReport() {
   const [pupils, setPupils] = useState<Pupil[] | null>(null);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
+  const [terms, setTerms] = useState<Term[]>([]);
   const [pupilId, setPupilId] = useState('');
   const [sessionId, setSessionId] = useState('');
   const [items, setItems] = useState<Record<string, PublishedResult> | null | undefined>(undefined);
@@ -25,6 +25,7 @@ export default function AdminReport() {
       onSnapshot(collection(db, 'pupils'), (s) => setPupils(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Pupil)), fail),
       onSnapshot(collection(db, 'classes'), (s) => setClasses(s.docs.map((d) => ({ id: d.id, ...d.data() }) as SchoolClass)), fail),
       onSnapshot(collection(db, 'sessions'), (s) => setSessions(s.docs.map((d) => ({ id: d.id, ...d.data() }) as AcademicSession)), fail),
+      onSnapshot(collection(db, 'terms'), (s) => setTerms(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Term)), fail),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -44,7 +45,7 @@ export default function AdminReport() {
   }, [pupilId, sessionId]);
 
   const pupil = pupils?.find((p) => p.id === pupilId) ?? null;
-  const report = useMemo(() => buildReport(Object.values(items ?? {}), sessionId), [items, sessionId]);
+  const results = useMemo(() => Object.values(items ?? {}), [items]);
 
   if (error) return <Notice kind="error">{error}</Notice>;
   if (!pupils) return <Loading />;
@@ -67,7 +68,7 @@ export default function AdminReport() {
         <>
           <ReportCard pupilName={`${pupil.firstName} ${pupil.lastName}`} admissionNumber={pupil.admissionNumber}
             className={classes.find((c) => c.id === pupil.classId)?.name ?? ''} sessionLabel={sessions.find((s) => s.id === sessionId)?.label ?? ''}
-            report={report} extras={extras} />
+            sessionId={sessionId} results={results} terms={terms} extras={extras} />
           <BehaviourEditor key={`${pupilId}_${sessionId}`} pupilId={pupilId} sessionId={sessionId} current={extras} />
         </>
       )}
