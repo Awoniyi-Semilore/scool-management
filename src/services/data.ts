@@ -15,7 +15,7 @@ import type {
 } from '../types';
 import { formatNaira, type Kobo } from '../lib/money';
 import { feeChangeFor } from '../lib/ledger';
-import type { Teacher, TeacherRequest, WorkType, ResultRow, ResultSheet, PublishedResult, StatementRecord, BankDetails, ChildClaim, AdvanceCredit, ChildPaymentRecord } from '../types';
+import type { Teacher, TeacherRequest, WorkType, ResultRow, ResultSheet, PublishedResult, StatementRecord, ChildClaim, AdvanceCredit, ChildPaymentRecord } from '../types';
 import type { Statement } from '../lib/statement';
 import { gradeFor, subjectKey } from '../lib/results';
 import { classStandings } from '../lib/reportCard';
@@ -776,23 +776,6 @@ export async function issueStatement(args: {
   await setDoc(ref, record);
   await audit('statement.issue', ref.id, `${record.statementNo} for ${args.admissionNumber}, ${args.from} to ${args.to}`);
   return record;
-}
-
-/* ---------- bank details (set only by the head teacher) ---------- */
-
-export async function saveBankDetails(input: { bankName: string; accountName: string; accountNumber: string }): Promise<void> {
-  const me = auth.currentUser;
-  if (!me) throw new Error('Sign in again.');
-  const bankName = input.bankName.trim();
-  const accountName = input.accountName.trim();
-  const accountNumber = input.accountNumber.replace(/\s+/g, '');
-  if (!bankName || !accountName) throw new Error('Enter the bank name and the account name.');
-  if (!/^\d{10}$/.test(accountNumber)) throw new Error('The account number must be 10 digits.');
-  const before = await getDoc(doc(db, 'schoolSettings', 'bank'));
-  await setDoc(doc(db, 'schoolSettings', 'bank'), { bankName, accountName, accountNumber, updatedBy: me.uid, updatedAt: Date.now() } satisfies BankDetails);
-  await audit('bank.update', 'schoolSettings/bank', before.exists()
-    ? `Changed from ${(before.data() as BankDetails).accountNumber} to ${accountNumber}`
-    : `Set to ${accountNumber}`);
 }
 
 /* ---------- report card extras: behaviour stars and comments (head teacher) ---------- */

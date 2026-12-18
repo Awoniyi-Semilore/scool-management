@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty, StatusBadge } from '../../components/ui';
 import { addCharge, applyClassFees, createPupil, createTeacher, saveClass, decideLinkRequest, revokeLink } from '../../services/data';
@@ -7,7 +7,7 @@ import { LEVELS, className } from '../../lib/schoolLevels';
 import { OUTSTANDING_FEE } from '../../lib/feeNames';
 import { formatNaira, parseNairaToKobo } from '../../lib/money';
 import { planPupilImport, type ImportPlan } from '../../lib/csvImport';
-import { accountIsLive, type LinkRequest, type ParentPupilLink, type Pupil, type SchoolClass, type Term } from '../../types';
+import { accountIsLive, type LinkRequest, type ParentPupilLink, type Pupil, type SchoolClass, type Term, type UserProfile } from '../../types';
 import { createStudentAccount, demoAccount, demoPay, finishPaystackSetup, type SetupResult } from '../../services/paystack';
 import { SCHOOL } from '../../lib/schoolInfo';
 
@@ -31,6 +31,8 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
   const [accountPhone, setAccountPhone] = useState<string>(SCHOOL.phones[0]);
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
   const [liveKey, setLiveKey] = useState(false);
+  const [parents, setParents] = useState<Map<string, UserProfile>>(new Map());
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     if (!firebaseConfigured) return;
@@ -40,6 +42,8 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
       onSnapshot(collection(db, 'classes'), (s) => setClasses(s.docs.map((d) => ({ id: d.id, ...d.data() }) as SchoolClass)), fail),
       onSnapshot(collection(db, 'parentLinks'), (s) => setLinks(s.docs.map((d) => ({ id: d.id, ...d.data() }) as ParentPupilLink)), fail),
       onSnapshot(collection(db, 'terms'), (s) => setTerms(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Term))),
+      onSnapshot(query(collection(db, 'users'), where('role', '==', 'parent')),
+        (s) => setParents(new Map(s.docs.map((d) => [d.id, { uid: d.id, ...d.data() } as UserProfile]))), () => setParents(new Map())),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -54,31 +58,46 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
       <PageHeader title={mode === 'pupils' ? 'Students' : 'Classes'} subtitle={mode === 'pupils' ? 'Add students individually or import them from a CSV file. Admission numbers are optional.' : 'Create classes by level, with an optional arm such as Gold or Science. Manage teachers on the Teachers page.'} />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        {mode === 'classes' && <ClassForm onMessage={setMessage} />}
-        {mode === 'pupils' && <PupilForm classes={classes ?? []} activeTerm={terms.find((t) => t.active) ?? null} onMessage={setMessage} />}
-      </div>
+      {mode === 'classes' && <div className="grid gap-5 lg:grid-cols-2"><ClassForm onMessage={setMessage} /></div>}
 
-      {mode === 'pupils' && <div className="mt-5">
-        <ImportPanel classes={classes ?? []} existing={new Set((pupils ?? []).map((p) => p.admissionNumber).filter(Boolean))} onMessage={setMessage} />
-      </div>}
-
-      {mode === 'pupils' && pupils && pupils.length > 0 && (
-        <StudentAccountsPanel pupils={pupils} className={className} phone={accountPhone} setPhone={setAccountPhone} onMessage={setMessage} onLiveKey={setLiveKey} />
+      {mode === 'pupils' && pupils !== null && (
+        <details className="group" open={pupils.length === 0}>
+          <summary className="btn-secondary cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">Add or import students</span><span className="hidden group-open:inline">Hide the add and import forms</span>
+          </summary>
+          <div className="mt-4 grid gap-5 lg:grid-cols-2">
+            <PupilForm classes={classes ?? []} activeTerm={terms.find((t) => t.active) ?? null} onMessage={setMessage} />
+            <ImportPanel classes={classes ?? []} existing={new Set((pupils ?? []).map((p) => p.admissionNumber).filter(Boolean))} onMessage={setMessage} />
+          </div>
+        </details>
       )}
 
       {mode === 'pupils' && (
-      <section className="mt-8">
-        <h2 className="mb-3 text-lg font-semibold">Students</h2>
+      <section className="mt-6">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <h2 className="text-lg font-semibold">Students{pupils && pupils.length > 0 ? ` (${pupils.length})` : ''}</h2>
+          {pupils && pupils.length > 5 && (
+            <div className="w-full sm:w-72">
+              <label className="sr-only" htmlFor="student-search">Search students</label>
+              <input id="student-search" type="search" className="field" placeholder="Search by name, class or parent" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+          )}
+        </div>
         {pupils === null ? <Loading /> : pupils.length === 0 ? (
           <Empty title="No students yet" hint="Add a student above, import a list, or approve a parent’s request to link a child." />
         ) : (
           <div className="table-wrap">
             <table className="table w-full">
-              <thead><tr><th>Name</th><th>Admission no.</th><th>Class</th><th>Account number</th><th>Parent access</th></tr></thead>
+              <thead><tr><th>Name</th><th>Admission no.</th><th>Class</th><th>Account number</th><th>Linked parents</th></tr></thead>
               <tbody>
                 {[...pupils].sort((a, b) => a.lastName.localeCompare(b.lastName)).map((p) => {
                   const pl = (links ?? []).filter((l) => l.pupilId === p.id && l.status === 'approved');
+                  const q = search.trim().toLowerCase();
+                  if (q) {
+                    const hay = [p.firstName, p.lastName, p.admissionNumber, className(p.classId),
+                      ...pl.flatMap((l) => [parents.get(l.parentUid)?.displayName ?? '', parents.get(l.parentUid)?.email ?? ''])].join(' ').toLowerCase();
+                    if (!hay.includes(q)) return null;
+                  }
                   return (
                     <tr key={p.id}>
                       <td>{p.lastName} {p.firstName}</td>
@@ -98,17 +117,28 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
                           }}>{creatingFor === p.id ? 'Creating…' : 'Create'}</button>
                         )}
                       </td>
-                      <td>
-                        {pl.length === 0 ? <span className="text-inkMuted">None</span> : pl.map((l) => (
-                          <span key={l.id} className="mr-2 inline-flex items-center gap-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">
-                            Guardian linked
-                            <button className="underline" onClick={async () => {
-                              if (!window.confirm('Revoke this parent\'s access to this student?')) return;
-                              try { await revokeLink(l.id); setMessage({ kind: 'success', text: 'Access revoked.' }); }
-                              catch (e) { setMessage({ kind: 'error', text: (e as Error).message }); }
-                            }}>Revoke</button>
-                          </span>
-                        ))}
+                      <td className="min-w-[14rem]">
+                        {pl.length === 0 ? <span className="text-inkMuted">No parent linked</span> : (
+                          <ul className="space-y-2">
+                            {pl.map((l) => {
+                              const who = parents.get(l.parentUid);
+                              const name = who?.displayName?.trim() || 'Parent';
+                              return (
+                                <li key={l.id} className="flex items-start justify-between gap-3">
+                                  <span className="min-w-0">
+                                    <span className="block font-medium">{name}</span>
+                                    <span className="block break-all text-xs text-inkMuted">{who?.email ?? 'Email not available'}</span>
+                                  </span>
+                                  <button className="shrink-0 text-xs font-semibold text-red-700 underline dark:text-red-300" onClick={async () => {
+                                    if (!window.confirm(`Remove ${name}'s access to ${p.firstName} ${p.lastName}? They will no longer see this student's fees or report cards.`)) return;
+                                    try { await revokeLink(l.id); setMessage({ kind: 'success', text: `${name} no longer has access to ${p.firstName}.` }); }
+                                    catch (e) { setMessage({ kind: 'error', text: (e as Error).message }); }
+                                  }}>Remove</button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                       </td>
                     </tr>
                   );
@@ -118,6 +148,9 @@ export default function PupilsClasses({ mode }: { mode: 'pupils' | 'classes' }) 
           </div>
         )}
       </section>
+      )}
+      {mode === 'pupils' && pupils && pupils.length > 0 && (
+        <StudentAccountsPanel pupils={pupils} className={className} phone={accountPhone} setPhone={setAccountPhone} onMessage={setMessage} onLiveKey={setLiveKey} />
       )}
       {mode === 'classes' && (
         <section className="mt-8">

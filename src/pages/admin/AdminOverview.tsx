@@ -119,7 +119,7 @@ export default function AdminOverview() {
                 <Link key={r.id} to="/admin/approvals" className="todo"><div className="ico">+</div><div className="flex-1"><div className="t">Link {r.pupilFirstName} {r.pupilLastName} to a parent</div><div className="s">Parent request waiting</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>
               ))}
               {unmatched > 0 && (
-                <Link to="/admin/verify" className="todo"><div className="ico">!</div><div className="flex-1"><div className="t">{plural(unmatched, 'bank transfer', 'bank transfers')} could not be matched to a student</div><div className="s">Money came into a school account; record it by hand</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>
+                <Link to="/admin/verify" className="todo"><div className="ico">!</div><div className="flex-1"><div className="t">{plural(unmatched, 'bank transfer', 'bank transfers')} could not be matched to a student</div><div className="s">Money reached Paystack without a student’s number; record it by hand</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>
               )}
               {cards > 0 && (
                 <Link to="/admin/report-review" className="todo"><div className="ico">✎</div><div className="flex-1"><div className="t">Review {plural(cards, 'report card', 'report cards')}</div><div className="s">Teacher comments and attendance</div></div><span className="btn-secondary min-h-[40px] px-4 py-2">Open</span></Link>

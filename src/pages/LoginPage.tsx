@@ -2,11 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { createUserWithEmailAndPassword, deleteUser, sendEmailVerification, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile } from 'firebase/auth';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import { Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { auth, db, firebaseConfigured } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { Notice } from '../components/ui';
-import { useTheme } from '../context/ThemeContext';
+import ThemeButton from '../components/ThemeButton';
 
 type Picked = 'parent' | 'teacher' | 'head';
 
@@ -35,7 +35,6 @@ function friendly(code: string): string {
 
 export default function LoginPage() {
   const { firebaseUser, role, loading } = useAuth();
-  const { theme, toggle } = useTheme();
   const [mode, setMode] = useState<'signin' | 'register'>('signin');
   const [picked, setPicked] = useState<Picked>('parent');
   const [title, setTitle] = useState('');
@@ -107,7 +106,7 @@ export default function LoginPage() {
   ];
 
   return (
-    <div className="grid min-h-screen items-center gap-8 p-4 md:grid-cols-2 md:p-10">
+    <div className="grid min-h-screen items-start gap-8 p-4 md:grid-cols-2 md:items-center md:p-10">
       <div className="hero hidden min-h-[520px] flex-col justify-between md:flex">
         <div>
            <div className="flex items-center gap-4">
@@ -122,23 +121,38 @@ export default function LoginPage() {
         </div>
 
         <div className="mt-8 grid grid-cols-3 gap-3">
-          {['Parents: view fees and submit payments', 'Teachers: enter and submit results', 'Head Teacher: review and approve'].map((t) => (
+          {['Parents: fees, receipts and report cards', 'Teachers: enter and send results', 'Head Teacher: review and approve'].map((t) => (
             <div key={t} className="rounded-2xl bg-white/10 p-4 text-sm text-[#f4f0ff]">{t}</div>
           ))}
         </div>
       </div>
 
       <div className="mx-auto w-full max-w-md">
-        <div className="mb-4 flex justify-end">
-          <button className="btn-secondary text-xs" onClick={toggle}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <Link to="/" className="flex min-w-0 items-center gap-2 text-sm font-semibold text-brand-700">
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="truncate">School website</span>
+          </Link>
+          <ThemeButton />
+        </div>
+        <div className="mb-5 flex items-center gap-3 md:hidden">
+          <img src="/Treasure Corner Community Crest.svg" alt="" className="h-12 w-auto shrink-0" />
+          <div className="min-w-0">
+            <p className="font-serif text-lg font-bold leading-tight text-brand-900">Treasure Corner Schools</p>
+            <p className="text-xs text-inkMuted">School portal</p>
+          </div>
         </div>
         <div className="card space-y-5">
-          <div className="flex items-center gap-4">
-            {/* <img src="/Treasure Corner Community Crest.svg" alt="Treasure Corner logo" className="h-20 w-auto" /> */}
-            <div>
-              <h2 className="text-xl font-bold text-brand-900">{mode === 'signin' ? 'Sign in to the school portal' : 'Create your account'}</h2>
-              <p className="text-sm text-inkMuted">{mode === 'signin' ? 'Choose the role for your account, then enter your sign-in details.' : 'Use the email address the school has on record for you.'}</p>
-            </div>
+          <div>
+            <h1 className="text-xl font-bold text-brand-900">{mode === 'signin' ? 'Sign in' : 'Create your account'}</h1>
+            <p className="text-sm text-inkMuted">{mode === 'signin' ? 'Welcome back. Choose who you are, then enter your email and password.' : 'Use the email address the school has on record for you.'}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-brand-50 p-1" role="tablist">
+            <button type="button" role="tab" aria-selected={mode === 'signin'} onClick={() => { setMode('signin'); setError(null); setInfo(null); }}
+              className={`rounded-md px-3 py-2 text-sm font-medium ${mode === 'signin' ? 'bg-surface shadow-sm' : 'text-inkMuted'}`}>Sign in</button>
+            <button type="button" role="tab" aria-selected={mode === 'register'} onClick={() => { setMode('register'); setError(null); setInfo(null); }}
+              className={`rounded-md px-3 py-2 text-sm font-medium ${mode === 'register' ? 'bg-surface shadow-sm' : 'text-inkMuted'}`}>New here? Create one</button>
           </div>
 
           {timeoutNotice && <Notice kind="error">{timeoutNotice}</Notice>}
@@ -147,7 +161,7 @@ export default function LoginPage() {
           {!firebaseConfigured && <Notice kind="error">The portal is not ready yet. Please contact the school.</Notice>}
 
           <fieldset>
-            <legend className="label">{mode === 'signin' ? 'Sign in as' : 'Create account as'}</legend>
+            <legend className="label">{mode === 'signin' ? 'I am a' : 'Create an account as a'}</legend>
             <div className="grid grid-cols-3 gap-2">
               {roles.map((r) => (
                 <button key={r.key} type="button" aria-pressed={picked === r.key} onClick={() => setPicked(r.key)}
@@ -158,13 +172,6 @@ export default function LoginPage() {
             {mode === 'register' && picked === 'teacher' && <p className="mt-2 text-xs text-inkMuted">Your email must be on the school’s teacher list before you can create a Teacher account. Ask the Head Teacher to add it.</p>}
             {mode === 'register' && picked === 'parent' && <p className="mt-2 text-xs text-inkMuted">Choose a title so the school can address you respectfully.</p>}
           </fieldset>
-
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-brand-50 p-1" role="tablist">
-            <button type="button" role="tab" aria-selected={mode === 'signin'} onClick={() => { setMode('signin'); setError(null); setInfo(null); }}
-              className={`rounded-md px-3 py-2 text-sm font-medium ${mode === 'signin' ? 'bg-surface shadow-sm' : 'text-inkMuted'}`}>Sign in</button>
-            <button type="button" role="tab" aria-selected={mode === 'register'} onClick={() => { setMode('register'); setError(null); setInfo(null); }}
-              className={`rounded-md px-3 py-2 text-sm font-medium ${mode === 'register' ? 'bg-surface shadow-sm' : 'text-inkMuted'}`}>Create an account</button>
-          </div>
 
           <form onSubmit={submit} className="space-y-4" noValidate>
             {mode === 'register' && (
@@ -207,7 +214,6 @@ export default function LoginPage() {
           {mode === 'signin' && (
             <button type="button" className="w-full text-sm font-semibold text-brand-700 underline" onClick={resetPassword}>Forgot password?</button>
           )}
-          <p className="text-center text-sm text-inkMuted"><Link to="/" className="font-semibold text-brand-700 underline">Return to the school website</Link></p>
         </div>
       </div>
     </div>

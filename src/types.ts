@@ -299,15 +299,6 @@ export interface ConfirmedPayment {
   reversalReason?: string;
 }
 
-/** The school's bank details, shown to parents. Set only by the head teacher. */
-export interface BankDetails {
-  bankName: string;
-  accountName: string;
-  accountNumber: string;
-  updatedBy: string;
-  updatedAt: number;
-}
-
 /** A saved account statement. Immutable: a later statement gets a new number. */
 export interface StatementRecord {
   id: string;

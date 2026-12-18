@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { collection, doc, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
-import { createTeacher, updateTeacher, decideTeacherRequest, saveBankDetails, rebuildChildPayments, rebuildPendingClaims, setRoleByEmail } from '../../services/data';
+import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
+import { createTeacher, updateTeacher, decideTeacherRequest, rebuildChildPayments, rebuildPendingClaims, setRoleByEmail } from '../../services/data';
 import { cleanSubjects } from '../../lib/schoolLevels';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { createSession, setActiveTerm, setTermDates, saveClass, decideAccessRequest } from '../../services/data';
-import type { AcademicSession, SchoolClass, Term, UserProfile, Teacher, TeacherRequest, WorkType, BankDetails } from '../../types';
+import type { AcademicSession, SchoolClass, Term, UserProfile, Teacher, TeacherRequest, WorkType } from '../../types';
 
 export default function AdminSettings() {
   const [sessions, setSessions] = useState<AcademicSession[] | null>(null);
@@ -80,7 +80,6 @@ export default function AdminSettings() {
       </section>
 
       <div className="mt-8 space-y-6">
-        <BankDetailsPanel />
         <HeadTeacherAccess />
         <details className="card">
           <summary className="cursor-pointer font-semibold">Repairs and clearing test data</summary>
@@ -390,55 +389,6 @@ export function TeacherRequests() {
   );
 }
 
-/** The school's bank details. Parents see these when they make a payment. Only the head teacher can change them. */
-function BankDetailsPanel() {
-  const [current, setCurrent] = useState<BankDetails | null | undefined>(undefined);
-  const [form, setForm] = useState({ bankName: '', accountName: '', accountNumber: '' });
-  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!firebaseConfigured) return;
-    return onSnapshot(doc(db, 'schoolSettings', 'bank'),
-      (s) => setCurrent(s.exists() ? (s.data() as BankDetails) : null),
-      (e) => setMsg({ kind: 'error', text: e.message }));
-  }, []);
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const f = current ? form : form;
-    if (!window.confirm(`Change the bank details parents see to ${f.accountName || '—'}, account ${f.accountNumber || '—'}? Check the account number carefully. This is recorded in the history.`)) return;
-    setBusy(true); setMsg(null);
-    try {
-      await saveBankDetails(f);
-      setMsg({ kind: 'success', text: 'Bank details saved.' });
-      setForm({ bankName: '', accountName: '', accountNumber: '' });
-    } catch (err) {
-      setMsg({ kind: 'error', text: (err as Error).message });
-    } finally { setBusy(false); }
-  }
-
-  return (
-    <section className="card mb-6">
-      <h2 className="mb-1 text-lg font-semibold">School bank details</h2>
-      <p className="mb-4 text-sm text-inkMuted">Parents transfer money to this account. Only you can change it, and each change is recorded.</p>
-      {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
-      {current === undefined ? <Loading /> : (
-        <>
-          <p className="mb-4 rounded-xl bg-brand-50 p-3 text-sm">
-            {current ? <>Currently: <b>{current.bankName}</b> · {current.accountName} · <b>{current.accountNumber}</b></> : 'Not set yet. Parents will see a message until you add the details.'}
-          </p>
-          <form onSubmit={save} className="grid gap-3 sm:grid-cols-3">
-            <div><label className="label" htmlFor="bk-bank">Bank name</label><input id="bk-bank" className="field" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} /></div>
-            <div><label className="label" htmlFor="bk-name">Account name</label><input id="bk-name" className="field" value={form.accountName} onChange={(e) => setForm({ ...form, accountName: e.target.value })} /></div>
-            <div><label className="label" htmlFor="bk-num">Account number (10 digits)</label><input id="bk-num" inputMode="numeric" className="field" value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} /></div>
-            <div className="sm:col-span-3"><button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save bank details'}</button></div>
-          </form>
-        </>
-      )}
-    </section>
-  );
-}
 
 /** One-off repair for payments recorded before per-child records existed. Safe to run again. */
 function ChildRecordsPanel() {
@@ -518,7 +468,7 @@ function ResetGuide() {
         <li><b>New term (keeps history):</b> every session already has three terms. Press Make current on the next one, and set its dates. Older terms stay.</li>
         <li><b>Remove test people:</b> Firebase Console → Authentication → Users. Tick the test accounts and delete them. Keep your own head teacher account.</li>
         <li><b>Remove test records:</b> Firebase Console → Firestore Database. Delete the documents in these collections, in this order: receipts, payments, childPayments, childClaims, advanceCredits, paymentSubmissions, charges, parentLinks, linkRequests, classFees, classRosters, students, reportExtras, resultSheets, results, pupilResults, resultVersions, statements, counters, teacherRequests, teacherInvites, teachers.</li>
-        <li><b>Keep:</b> users (other than test accounts), classes, sessions, terms, schoolSettings (bank details), and auditEvents if you want the history.</li>
+        <li><b>Keep:</b> users (other than test accounts), classes, sessions, terms, schoolSettings, and auditEvents if you want the history.</li>
         <li>Restart the receipt count only if no receipts are kept: delete the counters document “receipts”. Then the next receipt is TCS-000001.</li>
       </ol>
     </section>

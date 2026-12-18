@@ -56,11 +56,11 @@ const ADMIN_NAV = [
 
 const PARENT_NAV = [
   { to: '/parent', label: 'My children' },
+  { to: '/parent/submit', label: 'Pay fees' },
   { to: '/parent/fees', label: 'Fees and balances' },
-  { to: '/parent/submit', label: 'Make a payment' },
   { to: '/parent/receipts', label: 'Receipts' },
-  { to: '/parent/statements', label: 'Statements' },
   { to: '/parent/report', label: 'Report cards' },
+  { to: '/parent/statements', label: 'Statements' },
   { to: '/parent/actions', label: 'My activity' },
   { to: '/parent/account', label: 'My account' },
 ];

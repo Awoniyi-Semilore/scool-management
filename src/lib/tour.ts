@@ -9,14 +9,14 @@ export function tourSteps(role: Role | null): TourStep[] {
       return [
         { title: 'Overview', body: 'See payments that need checking, results that need review, and your school’s current fee totals.', to: '/admin', target: 'nav-admin' },
         { title: 'Fee register', body: 'Choose a class and student to review fees, add a charge, or record a payment.', to: '/admin/register', target: 'nav-admin-register' },
-        { title: 'Review payments', body: 'Compare each submitted transfer with the bank record. Confirm matching payments; otherwise, reject the submission and explain why. Only confirmed payments update balances and create receipts.', to: '/admin/verify', target: 'nav-admin-verify' },
+        { title: 'Review payments', body: 'Transfers into a student’s own account number are recorded by themselves. Here you check payments parents tell you about, such as cash at the office. Confirm the ones that match, or send them back with a reason.', to: '/admin/verify', target: 'nav-admin-verify' },
         { title: 'Approve results', body: 'Check each results sheet. Approve it or return it to the teacher with a reason.', to: '/admin/results', target: 'nav-admin-results' },
-        { title: 'Settings', body: 'Set bank details, manage classes and teachers, and review access requests.', to: '/admin/settings', target: 'nav-admin-settings' },
+        { title: 'Settings', body: 'Set the term dates, manage teachers and their classes, and choose who has Head Teacher access.', to: '/admin/settings', target: 'nav-admin-settings' },
       ];
     case 'parent':
       return [
         { title: 'My children', body: 'View the children linked to your account and their current balances.', to: '/parent', target: 'nav-parent' },
-        { title: 'Make a payment', body: 'Select the fees to pay, transfer the money to the school, then submit the transfer details. Your balance changes after the school confirms the payment. If it is rejected, the school will explain what to correct.', to: '/parent/submit', target: 'nav-parent-submit' },
+        { title: 'Pay fees', body: 'Each child has their own account number. Transfer any amount to it from your bank app, and the receipt appears within minutes. Paid another way? Tell the school here.', to: '/parent/submit', target: 'nav-parent-submit' },
         { title: 'Receipts and statements', body: 'Download receipts for confirmed payments or create an account statement for a selected period.', to: '/parent/receipts', target: 'nav-parent-receipts' },
         { title: 'Report card', body: 'View your children’s results after the school approves and publishes them.', to: '/parent/report', target: 'nav-parent-report' },
       ];

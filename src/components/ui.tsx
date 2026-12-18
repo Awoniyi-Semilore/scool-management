@@ -61,8 +61,8 @@ export function PageHeader({ title, subtitle, actions, kicker }: { title: string
     <div className="hero mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="relative z-10">
         {kicker && <p className="kicker text-marigold-200 dark:text-marigold-500">{kicker}</p>}
-        <h1 className="text-3xl font-bold leading-tight text-white md:text-4xl">{title}</h1>
-        {subtitle && <p className="mt-2 max-w-2xl text-[1.05rem] text-white/85">{subtitle}</p>}
+        <h1 className="text-2xl font-bold leading-tight text-white sm:text-3xl md:text-4xl">{title}</h1>
+        {subtitle && <p className="mt-2 max-w-2xl text-sm text-white/85 sm:text-[1.05rem]">{subtitle}</p>}
       </div>
       {actions && <div className="relative z-10 flex flex-wrap gap-2">{actions}</div>}
     </div>

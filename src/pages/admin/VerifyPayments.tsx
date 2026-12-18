@@ -85,7 +85,7 @@ export default function VerifyPayments() {
 
   return (
     <>
-      <PageHeader title="Review payments" subtitle="Compare each submitted transfer with the school’s bank records before confirming it." />
+      <PageHeader title="Review payments" subtitle="Payments parents told you about, such as cash at the office. Check each one against your records, then confirm it or send it back with a reason." />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
       {unmatched.length > 0 && (
         <section className="card mb-6">

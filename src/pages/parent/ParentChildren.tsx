@@ -17,6 +17,7 @@ export default function ParentChildren() {
   const [requests, setRequests] = useState<LinkRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [showLink, setShowLink] = useState(false);
 
   useEffect(() => {
     if (!firebaseConfigured || !auth.currentUser) return;
@@ -40,7 +41,7 @@ export default function ParentChildren() {
 
   return (
     <>
-      <PageHeader title="My children" subtitle="Children the school has linked to your account." />
+      <PageHeader title="My children" subtitle="Your children at Treasure Corner, what is owed and where to pay." />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
       {links === null || pupils === null ? <Loading /> : myPupils.length === 0 ? (
         <Empty title="No children linked yet" hint="Use the form below to ask the school to link a child to your account. The child will appear here after your request is approved." />
@@ -57,15 +58,19 @@ export default function ParentChildren() {
                   <p className="text-sm text-inkMuted">Admission no. {p.admissionNumber || 'not set'} · {className(p.classId) || 'Class not set'}</p>
                 </div>
                 {owed !== null && (
-                  <p className="text-sm">{owed > 0 ? <>Fees still owed: <span className="font-bold">{formatNaira(owed)}</span></> : <span className="font-semibold">All fees paid. Nothing is owed.</span>}</p>
+                  <div className="rounded-xl bg-brand-50 px-3 py-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">{owed > 0 ? 'Fees still owed' : 'Fees'}</p>
+                    <p className={`text-xl font-bold tabular-nums ${owed > 0 ? '' : 'text-green-700 dark:text-green-300'}`}>{owed > 0 ? formatNaira(owed) : 'All paid'}</p>
+                  </div>
                 )}
                 {p.paystackAccount && (
-                  <p className="text-sm">{p.firstName}’s school account: <span className="font-bold tabular-nums">{p.paystackAccount.accountNumber}</span> · {p.paystackAccount.bankName}{accountIsLive(p.paystackAccount) ? '' : ' (test number, no real money)'}</p>
+                  <p className="text-sm">Account number <span className="font-mono font-bold">{p.paystackAccount.accountNumber}</span> <span className="text-inkMuted">· {p.paystackAccount.bankName}{accountIsLive(p.paystackAccount) ? '' : ' (test only, no real money)'}</span></p>
                 )}
-                <div className="flex flex-wrap gap-2">
-                  <Link className="btn-secondary px-3 py-1.5" to="/parent/fees">Fees</Link>
-                  <Link className="btn-secondary px-3 py-1.5" to="/parent/receipts">Receipts</Link>
-                  <Link className="btn-secondary px-3 py-1.5" to="/parent/report">Report card</Link>
+                <div className="grid grid-cols-3 gap-2">
+                  <Link className="btn-primary col-span-3 sm:col-span-1" to="/parent/submit">Pay fees</Link>
+                  <Link className="btn-secondary px-3" to="/parent/receipts">Receipts</Link>
+                  <Link className="btn-secondary px-3" to="/parent/report">Report card</Link>
+                  <Link className="btn-secondary px-3" to="/parent/fees">Fees</Link>
                 </div>
               </div>
             );
@@ -74,9 +79,15 @@ export default function ParentChildren() {
       )}
 
       <section className="mt-8">
-        <h2 className="mb-2 text-lg font-semibold">Request to link a child</h2>
-        <p className="mb-3 max-w-2xl text-sm text-inkMuted">Enter the child’s details below. The school will check your request before linking the child to your account.</p>
-        <AddChildForm onMessage={setMessage} existing={requests ?? []} />
+        {myPupils.length > 0 && !showLink ? (
+          <button type="button" className="btn-secondary" onClick={() => setShowLink(true)}>Add another child</button>
+        ) : (
+          <>
+            <h2 className="mb-2 text-lg font-semibold">{myPupils.length > 0 ? 'Add another child' : 'Ask the school to link your child'}</h2>
+            <p className="mb-3 max-w-2xl text-sm text-inkMuted">Enter your child’s details. The school checks the request, then your child appears here.</p>
+            <AddChildForm onMessage={setMessage} existing={requests ?? []} />
+          </>
+        )}
       </section>
 
       {requests && requests.length > 0 && (

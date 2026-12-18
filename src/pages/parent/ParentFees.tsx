@@ -2,6 +2,7 @@ import { linkedListeners } from '../../services/parentListeners';
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore';
 import { db, auth, firebaseConfigured } from '../../lib/firebase';
+import { Link } from 'react-router-dom';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
 import { formatNaira } from '../../lib/money';
 import { pupilTotals } from '../../lib/ledger';
@@ -23,7 +24,7 @@ export default function ParentFees() {
     const unsubs: Unsubscribe[] = [
       onSnapshot(query(collection(db, 'parentLinks'), where('parentUid', '==', uid)), (s) => setLinks(s.docs.map((d) => ({ id: d.id, ...d.data() }) as ParentPupilLink)), fail),
       ...linkedListeners(uid, { setPupils, setCharges, setChildPayments: setPayments, fail }),
-                  onSnapshot(query(collection(db, 'paymentSubmissions'), where('parentUid', '==', uid)), (s) => setPending(s.docs.map((d) => ({ id: d.id, ...d.data() }) as PaymentSubmission).filter((x) => x.status === 'pending')), fail),
+      onSnapshot(query(collection(db, 'paymentSubmissions'), where('parentUid', '==', uid)), (s) => setPending(s.docs.map((d) => ({ id: d.id, ...d.data() }) as PaymentSubmission).filter((x) => x.status === 'pending')), fail),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -36,7 +37,7 @@ export default function ParentFees() {
 
   return (
     <>
-      <PageHeader title="Fees and balances" subtitle="Review fees for linked children. Payments awaiting confirmation are listed separately and do not reduce the balance yet." />
+      <PageHeader title="Fees and balances" subtitle="What each child owes, and every fee and discount behind it." actions={<Link className="btn bg-white text-[#2a1459] hover:bg-white/90" to="/parent/submit">Pay fees</Link>} />
       {loading ? <Loading /> : myPupils.length === 0 ? (
         <Empty title="No children linked yet" hint="Fees will appear here after the school links a child to your account." />
       ) : myPupils.map((p) => {
@@ -47,25 +48,27 @@ export default function ParentFees() {
         const pendingAmt = pendAllocs.reduce((s, a) => s + a.amount, 0);
         return (
           <section key={p.id} className="card mb-6">
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-              <h2 className="text-lg font-bold">{p.firstName} {p.lastName} <span className="text-sm font-normal text-inkMuted">· {p.admissionNumber}</span></h2>
-              <p className="font-semibold">Outstanding: {formatNaira(t.outstanding)}</p>
+            <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold">{p.firstName} {p.lastName}</h2>
+                {p.admissionNumber && <p className="text-xs text-inkMuted">Admission no. {p.admissionNumber}</p>}
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-semibold uppercase tracking-wide text-inkMuted">Still owed</p>
+                <p className="text-2xl font-bold tabular-nums">{formatNaira(t.outstanding)}</p>
+              </div>
             </div>
             {p.paystackAccount && (
-              <div className="bankcard mb-3">
-                <p className="lab">Pay {p.firstName}’s fees into</p>
-                <p className="mt-1 text-lg font-bold">{p.paystackAccount.bankName}</p>
-                <p className="acc break-all">{p.paystackAccount.accountNumber}</p>
-                <p className="font-bold">{p.paystackAccount.accountName}</p>
-                {!accountIsLive(p.paystackAccount) && <p className="mt-2 text-sm font-bold">This is a test number for trying the app. Do not send real money to it.</p>}
-                <p className="mt-2 text-sm">This account is only for {p.firstName}. Any amount you send is added to {p.firstName}’s fees within minutes, and the receipt appears under Receipts. You don’t need to send proof.</p>
-              </div>
+              <p className="mb-3 rounded-xl bg-brand-50 px-3 py-2 text-sm">
+                Pay into {p.firstName}’s account <span className="font-mono font-bold">{p.paystackAccount.accountNumber}</span> ({p.paystackAccount.bankName}{accountIsLive(p.paystackAccount) ? '' : ', test only'}).{' '}
+                <Link className="font-semibold text-brand-700 underline" to="/parent/submit">How to pay</Link>
+              </p>
             )}
-            <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4 text-sm">
+            <div className="mb-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
               <Box label="Total fees" value={formatNaira(t.totalCharges)} />
               <Box label="Discounts" value={formatNaira(t.discounts)} />
-              <Box label="Paid (confirmed)" value={formatNaira(t.confirmedPaid)} />
-              <Box label="Awaiting confirmation" value={formatNaira(pendingAmt)} />
+              <Box label="Paid" value={formatNaira(t.confirmedPaid)} />
+              <Box label="Being checked" value={formatNaira(pendingAmt)} />
             </div>
             {mine.length === 0 ? <Empty title="No fees recorded yet" hint="Fees will appear here after the school adds them." /> : (
               <div className="table-wrap">
