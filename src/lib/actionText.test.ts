@@ -8,7 +8,7 @@ describe('plain-English actions', () => {
   });
   it('shows parent and pupil names for an approved link', () => {
     expect(describeAction({ action: 'link.approved', details: 'Linked parent Mrs Adah Cole to pupil Awoniyi Samuel', actorEmail: 'olusholawoniyi04@gmail.com', targetId: 'R1' }))
-      .toBe('olusholawoniyi04@gmail.com did “link.approved”: Linked parent Mrs Adah Cole to pupil Awoniyi Samuel.');
+      .toBe('olusholawoniyi04@gmail.com linked parent Mrs Adah Cole to pupil Awoniyi Samuel.');
   });
   it('resolves pupil IDs in old charge actions to the pupil name', () => {
     const event = { action: 'charge.fee', details: 'fee 2500000 kobo for pupil MrFr9VQ1SJROfK2ebLfV', actorEmail: 'olusholawoniyi04@gmail.com', targetId: 'C1' };
@@ -29,5 +29,9 @@ describe('plain-English actions', () => {
   it('reads newer actions that say student', () => {
     expect(legacyActionReference({ action: 'link.approved', details: 'Linked parent u2U2q5g3OeUm8QxmyRfZNUWJOYU2 to student MrFr9VQ1SJROfK2ebLfV' }))
       .toEqual({ parentUid: 'u2U2q5g3OeUm8QxmyRfZNUWJOYU2', pupilId: 'MrFr9VQ1SJROfK2ebLfV' });
+  });
+  it('describes a payment into a student account in naira', () => {
+    expect(describeAction({ action: 'payment.paystack', details: 'TCS-000012 for Ada Obi, 1500000 kobo', actorEmail: '', targetId: 'p1' }))
+      .toBe('A payment came into a student’s own account and was receipted: TCS-000012 for Ada Obi, ₦15,000.00.');
   });
 });

@@ -90,12 +90,12 @@ export default function AdminOverview() {
   return (
     <div className="space-y-6">
       <section className="hero">
-        <p className="kicker text-marigold-200 dark:text-marigold-500">{activeSession?.label ?? 'No session yet'} · {active?.name ?? 'No active term'}</p>
+        <p className="kicker text-marigold-200 dark:text-marigold-500">{activeSession?.label ?? 'No session yet'} · {active?.name ?? 'No current term'}</p>
         <h1 className="mt-2 text-4xl font-bold text-white">{greetingNow()}, Head Teacher</h1>
         <p className="mt-2 text-white/85">{waiting ? `${waiting} item${waiting === 1 ? '' : 's'} need your review.` : 'You have no items to review right now.'}</p>
       </section>
 
-      {!active && <Notice kind="info">There is no active term. Choose one in <Link className="underline" to="/admin/settings">Settings</Link> before recording fees or payments.</Notice>}
+      {!active && <Notice kind="info">There is no current term. Choose one in <Link className="underline" to="/admin/settings">Settings</Link> before recording fees or payments.</Notice>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="card border-t-4 border-ocean-500"><p className="lbl">Collected this term</p><p className="metric">{formatNaira(collected)}</p><p className="metric-sub">Confirmed payments only</p></div>

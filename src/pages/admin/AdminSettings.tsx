@@ -4,7 +4,7 @@ import { createTeacher, updateTeacher, decideTeacherRequest, saveBankDetails, re
 import { cleanSubjects } from '../../lib/schoolLevels';
 import { db, firebaseConfigured } from '../../lib/firebase';
 import { PageHeader, Loading, Notice, Empty } from '../../components/ui';
-import { createSession, setActiveTerm, saveClass, decideAccessRequest } from '../../services/data';
+import { createSession, setActiveTerm, setTermDates, saveClass, decideAccessRequest } from '../../services/data';
 import type { AcademicSession, SchoolClass, Term, UserProfile, Teacher, TeacherRequest, WorkType, BankDetails } from '../../types';
 
 export default function AdminSettings() {
@@ -31,10 +31,6 @@ export default function AdminSettings() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Set up school sessions and terms, manage classes and access, and update payment details." />
-      <HeadTeacherAccess />
-      <BankDetailsPanel />
-      <ChildRecordsPanel />
-      <ResetGuide />
       {message && <div className="mb-4"><Notice kind={message.kind}>{message.text}</Notice></div>}
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -55,21 +51,20 @@ export default function AdminSettings() {
                 </div>
                 <div className="table-wrap">
                   <table className="table w-full">
-                    <thead><tr><th>Term</th><th>Start</th><th>End</th><th>Status</th><th></th></tr></thead>
+                    <thead><tr><th>Term</th><th>Starts</th><th>Ends</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                       {terms.filter((t) => t.sessionId === s.id).sort((a, b) => a.ordinal - b.ordinal).map((t) => (
                         <tr key={t.id}>
                           <td>{t.name}</td>
-                          <td>{t.startDate || '—'}</td>
-                          <td>{t.endDate || '—'}</td>
-                          <td>{t.active ? <strong>Active term</strong> : 'Not active'}</td>
+                          <TermDates term={t} onMessage={setMessage} />
+                          <td>{t.active ? <strong>Current term</strong> : ''}</td>
                           <td className="text-right">
                             {!t.active && (
                               <button className="btn-secondary px-3 py-1" onClick={async () => {
-                                if (!window.confirm(`Make ${t.name} ${s.id} the active term? Payments entered in the register will default to it.`)) return;
-                                try { await setActiveTerm(t.id, s.id); setMessage({ kind: 'success', text: `${t.name} is now the active term.` }); }
+                                if (!window.confirm(`Make ${t.name}, ${s.label}, the current term? Fees, payments and results will use it from now on.`)) return;
+                                try { await setActiveTerm(t.id, s.id); setMessage({ kind: 'success', text: `${t.name} is now the current term.` }); }
                                 catch (e) { setMessage({ kind: 'error', text: (e as Error).message }); }
-                              }}>Make active</button>
+                              }}>Make current</button>
                             )}
                           </td>
                         </tr>
@@ -81,7 +76,42 @@ export default function AdminSettings() {
             ))}
           </div>
         )}
+        <p className="mt-2 text-sm text-inkMuted">Set each term’s dates. The start of the next term is printed on report cards.</p>
       </section>
+
+      <div className="mt-8 space-y-6">
+        <BankDetailsPanel />
+        <HeadTeacherAccess />
+        <details className="card">
+          <summary className="cursor-pointer font-semibold">Repairs and clearing test data</summary>
+          <div className="mt-4"><ChildRecordsPanel /><ResetGuide /></div>
+        </details>
+      </div>
+    </>
+  );
+}
+
+/** Start and end dates for one term, saved when either changes. */
+function TermDates({ term, onMessage }: { term: Term; onMessage: (m: { kind: 'success' | 'error'; text: string } | null) => void }) {
+  const [start, setStart] = useState(term.startDate || '');
+  const [end, setEnd] = useState(term.endDate || '');
+  useEffect(() => { setStart(term.startDate || ''); setEnd(term.endDate || ''); }, [term.startDate, term.endDate]);
+  async function save(nextStart: string, nextEnd: string) {
+    if (nextStart === (term.startDate || '') && nextEnd === (term.endDate || '')) return;
+    try {
+      await setTermDates(term.id, nextStart, nextEnd);
+      onMessage({ kind: 'success', text: `${term.name} dates saved.` });
+    } catch (e) {
+      onMessage({ kind: 'error', text: (e as Error).message });
+      setStart(term.startDate || ''); setEnd(term.endDate || '');
+    }
+  }
+  return (
+    <>
+      <td><input type="date" aria-label={`${term.name} starts`} className="field min-w-[9rem] py-1" value={start}
+        onChange={(e) => setStart(e.target.value)} onBlur={() => save(start, end)} /></td>
+      <td><input type="date" aria-label={`${term.name} ends`} className="field min-w-[9rem] py-1" value={end}
+        onChange={(e) => setEnd(e.target.value)} onBlur={() => save(start, end)} /></td>
     </>
   );
 }
@@ -420,7 +450,7 @@ function ChildRecordsPanel() {
     try {
       const n = await rebuildChildPayments();
       const m = await rebuildPendingClaims();
-      setMsg({ kind: 'success', text: `Done. ${n} payment record(s) and ${m} pending transfer record(s) written.` });
+      setMsg({ kind: 'success', text: `Done. ${n} payment records and ${m} pending transfer records written.` });
     } catch (err) {
       setMsg({ kind: 'error', text: (err as Error).message });
     } finally { setBusy(false); }
@@ -485,7 +515,7 @@ function ResetGuide() {
         <p>Export any records you need first: in Firebase Console, open Firestore Database and choose Export, or copy the figures to a spreadsheet. Deletion is permanent. Only clear data from a test project.</p>
       </div>
       <ol className="list-decimal space-y-2 pl-6 text-sm">
-        <li><b>New term (keeps history):</b> add the next term in Settings → Terms, then set it as the active term. Older terms stay.</li>
+        <li><b>New term (keeps history):</b> every session already has three terms. Press Make current on the next one, and set its dates. Older terms stay.</li>
         <li><b>Remove test people:</b> Firebase Console → Authentication → Users. Tick the test accounts and delete them. Keep your own head teacher account.</li>
         <li><b>Remove test records:</b> Firebase Console → Firestore Database. Delete the documents in these collections, in this order: receipts, payments, childPayments, childClaims, advanceCredits, paymentSubmissions, charges, parentLinks, linkRequests, classFees, classRosters, students, reportExtras, resultSheets, results, pupilResults, resultVersions, statements, counters, teacherRequests, teacherInvites, teachers.</li>
         <li><b>Keep:</b> users (other than test accounts), classes, sessions, terms, schoolSettings (bank details), and auditEvents if you want the history.</li>

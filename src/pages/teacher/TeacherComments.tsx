@@ -96,7 +96,7 @@ export default function TeacherComments() {
     <div className="space-y-6">
       <PageHeader title="Report card comments" subtitle="For this term, rate each student’s personal development out of 5, add attendance and a comment. The Head Teacher reviews each card before parents can see it." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
-      {!term && <Notice kind="info">There is no active term. Ask the Head Teacher to set the current term before entering comments.</Notice>}
+      {!term && <Notice kind="info">There is no current term. Ask the Head Teacher to set the current term before entering comments.</Notice>}
       {myClasses.length === 0 ? <Empty title="No classes assigned" hint="Ask the Head Teacher to assign a class to your account." /> : (
         <>
           <div className="card grid gap-3 sm:grid-cols-2">

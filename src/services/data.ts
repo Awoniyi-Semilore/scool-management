@@ -85,10 +85,22 @@ export async function setActiveTerm(termId: string, sessionId: string): Promise<
   await runTransaction(db, async (tx) => {
     const termsSnap = await getDocs(query(col.terms(), where('active', '==', true)));
     termsSnap.docs.forEach((d) => tx.update(d.ref, { active: false }));
+    // Only one session is current: the one this term belongs to.
+    const sessionsSnap = await getDocs(query(collection(db, 'sessions'), where('active', '==', true)));
+    sessionsSnap.docs.filter((d) => d.id !== sessionId).forEach((d) => tx.update(d.ref, { active: false }));
     tx.update(doc(db, 'terms', termId), { active: true });
     tx.update(doc(db, 'sessions', sessionId), { active: true });
   });
   await audit('term.activate', termId, `Set active term to ${termId}`);
+}
+
+/** Term dates. The start date of the next term is printed on report cards. Dates are YYYY-MM-DD. */
+export async function setTermDates(termId: string, startDate: string, endDate: string): Promise<void> {
+  const ok = (d: string) => d === '' || /^\d{4}-\d{2}-\d{2}$/.test(d);
+  if (!ok(startDate) || !ok(endDate)) throw new Error('Choose the dates from the calendar.');
+  if (startDate && endDate && endDate < startDate) throw new Error('The term cannot end before it starts.');
+  await updateDoc(doc(db, 'terms', termId), { startDate, endDate });
+  await audit('term.dates', termId, `${termId}: ${startDate || 'no start date'} to ${endDate || 'no end date'}`);
 }
 
 export async function saveClass(name: string, id?: string, meta?: { level: string; colour: string }): Promise<string> {

@@ -140,7 +140,7 @@ export default function TeacherResults() {
     <div className="space-y-5">
       <PageHeader title="Enter results" subtitle="Enter each test mark out of 40 and exam mark out of 60. The portal calculates the total and grade." />
       {msg && <Notice kind={msg.kind === 'error' ? 'error' : 'success'}>{msg.text}</Notice>}
-      {!term && <Notice kind="info">There is no active term. Ask the Head Teacher to set the current term before entering results.</Notice>}
+      {!term && <Notice kind="info">There is no current term. Ask the Head Teacher to set the current term before entering results.</Notice>}
 
       {term && checklist.length > 1 && (
         <details className="card" open={checklist.some((x) => x.todo)}>

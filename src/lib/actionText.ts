@@ -65,6 +65,20 @@ export function describeAction(e: Pick<AuditEvent, 'action' | 'details' | 'actor
     case 'payment.confirm': return `${who} confirmed a payment: ${d}.`;
     case 'payment.reject': return `${who} rejected a payment: ${d}.`;
     case 'payment.submit': return `${who} sent a payment for checking: ${d}.`;
+    case 'payment.paystack': return `A payment came into a student’s own account and was receipted: ${d.replace(/, (\d+) kobo$/, (_m, k) => `, ${formatNaira(Number(k))}`)}.`;
+    case 'payment.correct': return `${who} corrected a payment: ${d}.`;
+    case 'submission.reject': return `${who} turned down a payment a parent reported: ${d}.`;
+    case 'link.approved': return /^Linked parent /.test(d) ? `${who} linked ${d.slice('Linked '.length)}.` : `${who} linked a parent to a student: ${d}.`;
+    case 'link.rejected': return `${who} turned down a parent’s request to link a child: ${d}.`;
+    case 'link.revoke': return `${who} removed a parent’s link to a student: ${d}.`;
+    case 'term.activate': return `${who} changed the current term: ${d}.`;
+    case 'term.dates': return `${who} set term dates: ${d}.`;
+    case 'session.create': return `${who} created a school session: ${d}.`;
+    case 'reportExtras.submit': return `${who} sent a report card for review: ${d}.`;
+    case 'reportExtras.approve': return `${who} approved a report card: ${d}.`;
+    case 'reportExtras.reject': return `${who} returned a report card to the teacher: ${d}.`;
+    case 'reportExtras.edit': return `${who} edited a report card: ${d}.`;
+    case 'childClaims.rebuild': return `${who} refreshed pending transfer records: ${d}.`;
     default: return `${who} did “${e.action}”${d ? `: ${d}` : ''}.`;
   }
 }

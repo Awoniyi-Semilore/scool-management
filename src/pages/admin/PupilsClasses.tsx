@@ -212,7 +212,7 @@ function PupilForm({ classes, activeTerm, onMessage }: { classes: SchoolClass[];
     try {
       const outstanding = outstandingText.trim() ? parseNairaToKobo(outstandingText) : 0;
       if (outstanding === null || outstanding < 0) throw new Error('Outstanding fee must be a valid amount in naira, e.g. 5,000.');
-      if (outstanding > 0 && !activeTerm) throw new Error('Set an active term first (Settings → Terms), then add the outstanding fee.');
+      if (outstanding > 0 && !activeTerm) throw new Error('Choose the current term in Settings first, then add the outstanding fee.');
       const pupilId = await createPupil(form);
       if (activeTerm) await applyClassFees(pupilId, form.classId, activeTerm.sessionId, activeTerm.id);
       if (outstanding > 0 && activeTerm) {
@@ -250,7 +250,7 @@ function PupilForm({ classes, activeTerm, onMessage }: { classes: SchoolClass[];
         <div><label className="label" htmlFor="outst">Outstanding fee from earlier terms (₦, optional)</label><input id="outst" inputMode="decimal" className="field" placeholder="e.g. 5,000" value={outstandingText} onChange={(e) => setOutstandingText(e.target.value)} /></div>
         <div><label className="label" htmlFor="outstNote">Reason for the outstanding fee (optional)</label><input id="outstNote" className="field" placeholder="e.g. unpaid tuition from last term" value={outstandingNote} onChange={(e) => setOutstandingNote(e.target.value)} /></div>
       </div>
-      {activeTerm ? <p className="text-xs text-inkMuted">Outstanding fee is recorded against the active term: {activeTerm.name}.</p> : <p className="text-xs text-inkMuted">No active term yet. Set one in Settings before adding an outstanding fee.</p>}
+      {activeTerm ? <p className="text-xs text-inkMuted">Outstanding fee is recorded against the current term: {activeTerm.name}.</p> : <p className="text-xs text-inkMuted">No current term yet. Choose one in Settings before adding an outstanding fee.</p>}
       <button className="btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Add student'}</button>
     </form>
   );
